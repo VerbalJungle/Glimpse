@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="glimpse_assistant_label">Glimpse</string>
+    <string name="glimpse_tile_label">Glimpse</string>
+    <string name="glimpse_share_label">Mit Glimpse analysieren</string>
+</resources>
