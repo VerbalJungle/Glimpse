@@ -1,0 +1,65 @@
+<resources>
+    <string name="flavor_standard">Standard</string>
+    <string name="flavor_offline">Offline</string>
+
+    <!-- Assistant -->
+    <string name="section_assistant">Assistent</string>
+    <string name="status_active">Aktiv</string>
+    <string name="status_not_configured">Nicht eingerichtet</string>
+    <string name="assistant_screenshot_disabled_warning">„Screenshot verwenden“ ist deaktiviert.</string>
+    <string name="action_settings">Einstellungen</string>
+    <string name="action_test_image">Bild testen</string>
+
+    <!-- Search -->
+    <string name="section_search">Suche</string>
+    <string name="label_browser">Browser</string>
+    <string name="default_browser_with_name">Standardbrowser (%1$s)</string>
+    <string name="default_browser">Standardbrowser</string>
+    <string name="label_search_engine">Suchmaschine</string>
+    <string name="label_custom_url_template" formatted="false">URL mit %s</string>
+    <string name="option_custom">Eigene</string>
+
+    <!-- Image search -->
+    <string name="section_image_search">Bildsuche</string>
+    <string name="toggle_browser_image_search">Bildsuche im Browser</string>
+    <string name="label_provider">Anbieter</string>
+    <string name="label_image_search_url">Bildsuche-URL</string>
+    <string name="toggle_photo_picker">Für Photo Picker bereitstellen</string>
+    <string name="toggle_photo_picker_subtitle">Temporärer Ausschnitt, automatisch gelöscht</string>
+    <string name="toggle_direct_upload">Direkt-Upload</string>
+    <string name="option_custom_endpoint">Eigener Endpunkt</string>
+    <string name="label_upload_url">Upload-URL</string>
+    <string name="label_field_name">Feldname</string>
+
+    <!-- Translation -->
+    <string name="section_translation">Übersetzung</string>
+    <string name="translation_inline_active">Inline-Übersetzung aktiv</string>
+    <string name="translation_no_service">Kein Dienst gefunden</string>
+    <string name="label_target_language">Zielsprache</string>
+    <string name="target_language_app_default">App-Standard</string>
+
+    <!-- Text recognition -->
+    <string name="section_ocr">Texterkennung</string>
+    <string name="ocr_status_checking">Prüfe…</string>
+    <string name="ocr_status_ready_custom">Bereit (Eigene Modelle)</string>
+    <string name="ocr_status_ready_bundled">Bereit (Standard-Modell)</string>
+    <string name="ocr_status_ready">Bereit</string>
+    <string name="ocr_status_runtime_missing">Runtime fehlt</string>
+    <string name="ocr_status_models_missing">Modelle fehlen</string>
+    <string name="ocr_status_error">Fehler</string>
+    <string name="label_resolution">Auflösung</string>
+    <string name="action_custom_models">Eigene Modelle</string>
+    <string name="action_reset">Zurücksetzen</string>
+    <string name="ocr_default_model_restored">Standard-Modell wiederhergestellt.</string>
+    <string name="ocr_import_imported">Importiert: %1$s</string>
+    <string name="ocr_import_skipped">Übersprungen: %1$s</string>
+    <string name="ocr_import_missing">Fehlend: %1$s</string>
+
+    <!-- Privacy -->
+    <string name="section_privacy">Datenschutz</string>
+    <string name="toggle_block_lockscreen">Auf Sperrbildschirm blockieren</string>
+
+    <!-- Language -->
+    <string name="section_language">Sprache</string>
+    <string name="language_system_default">Systemstandard</string>
+</resources>

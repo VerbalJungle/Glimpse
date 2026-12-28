@@ -4,11 +4,7 @@ plugins {
 
 android {
     namespace = "org.glimpse.feature.ocr"
-    compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
-    }
+    compileSdk = 36
     ndkVersion = "28.2.13676358"
 
     defaultConfig {

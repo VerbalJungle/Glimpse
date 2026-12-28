@@ -103,8 +103,8 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
 
         if (blockedOnLockscreen) {
             controller?.setBlocked(
-                title = "Sperrbildschirm aktiv",
-                message = "Aus Sicherheitsgründen ist Glimpse auf dem Sperrbildschirm deaktiviert.",
+                title = context.getString(R.string.assist_lockscreen_title),
+                message = context.getString(R.string.assist_lockscreen_message),
             )
             return
         }
@@ -137,8 +137,8 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
 
         if (screenshot == null) {
             controller?.setBlocked(
-                title = "Bildschirm geschützt",
-                message = "Diese App blockiert Bildschirmfotos (FLAG_SECURE). Glimpse respektiert diese Schutzrichtlinie.",
+                title = context.getString(R.string.assist_screen_protected_title),
+                message = context.getString(R.string.assist_screen_protected_message),
             )
             return
         }
@@ -154,8 +154,8 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
 
         if (softwareBitmap == null) {
             controller?.setBlocked(
-                title = "Screenshot-Fehler",
-                message = "Der aufgenommene Screenshot konnte nicht verarbeitet werden.",
+                title = context.getString(R.string.assist_screenshot_error_title),
+                message = context.getString(R.string.assist_screenshot_error_message),
             )
             return
         }
@@ -194,8 +194,8 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
 
     private fun showScreenshotSettingDisabled() {
         controller?.setBlocked(
-            title = "Screenshot-Zugriff deaktiviert",
-            message = "Aktiviere in den Android-Assistenten-Einstellungen „Screenshot verwenden“ (Use screenshot) für Glimpse.",
+            title = context.getString(R.string.assist_screenshot_disabled_title),
+            message = context.getString(R.string.assist_screenshot_disabled_message),
             showAssistantSettingsAction = true,
         )
     }

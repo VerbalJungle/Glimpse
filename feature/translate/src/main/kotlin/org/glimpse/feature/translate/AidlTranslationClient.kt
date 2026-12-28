@@ -54,7 +54,7 @@ class AidlTranslationClient(
     ): TranslationResult {
         val providerName = runCatching { service.providerName }.getOrDefault(info.displayName)
         val translated = service.translate(request.text, request.sourceLang, request.targetLang)
-            ?: throw IllegalStateException("Leere Antwort vom Übersetzungsdienst")
+            ?: throw IllegalStateException(context.getString(R.string.translate_error_empty_response))
 
         return TranslationResult(
             originalText = request.text,
@@ -82,7 +82,9 @@ class AidlTranslationClient(
                         if (service == null) {
                             safeUnbind()
                             if (cont.isActive) {
-                                cont.resumeWithException(IllegalStateException("AIDL-Service lieferte null-Binder"))
+                                cont.resumeWithException(
+                                    IllegalStateException(context.getString(R.string.translate_error_null_binder)),
+                                )
                             }
                             return
                         }
@@ -95,21 +97,27 @@ class AidlTranslationClient(
 
                     override fun onServiceDisconnected(name: ComponentName?) {
                         if (cont.isActive) {
-                            cont.resumeWithException(IllegalStateException("Verbindung zum Übersetzungsdienst getrennt"))
+                            cont.resumeWithException(
+                                IllegalStateException(context.getString(R.string.translate_error_disconnected)),
+                            )
                         }
                     }
 
                     override fun onBindingDied(name: ComponentName?) {
                         safeUnbind()
                         if (cont.isActive) {
-                            cont.resumeWithException(IllegalStateException("AIDL-Binding wurde beendet"))
+                            cont.resumeWithException(
+                                IllegalStateException(context.getString(R.string.translate_error_binding_died)),
+                            )
                         }
                     }
 
                     override fun onNullBinding(name: ComponentName?) {
                         safeUnbind()
                         if (cont.isActive) {
-                            cont.resumeWithException(IllegalStateException("AIDL-Service unterstützt kein Binding"))
+                            cont.resumeWithException(
+                                IllegalStateException(context.getString(R.string.translate_error_null_binding)),
+                            )
                         }
                     }
                 }
@@ -121,7 +129,12 @@ class AidlTranslationClient(
                     safeUnbind()
                     if (cont.isActive) {
                         cont.resumeWithException(
-                            IllegalStateException("Konnte Service nicht binden: ${componentName.flattenToShortString()}"),
+                            IllegalStateException(
+                                context.getString(
+                                    R.string.translate_error_bind_failed,
+                                    componentName.flattenToShortString(),
+                                ),
+                            ),
                         )
                     }
                 }

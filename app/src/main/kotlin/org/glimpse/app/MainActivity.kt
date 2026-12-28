@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -93,6 +94,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
 
     var isDefaultAssistant by remember { mutableStateOf(AssistantStatusHelper.isDefaultAssistant(context)) }
     var isScreenshotEnabled by remember { mutableStateOf(AssistantStatusHelper.isAssistScreenshotEnabled(context)) }
+    var selectedLanguageTag by remember { mutableStateOf(AppLanguageManager.currentLanguageTag(context)) }
     var ocrStatus by remember { mutableStateOf<OcrStatus?>(null) }
     var importFeedback by remember { mutableStateOf<String?>(null) }
     var translationProviders by remember { mutableStateOf<List<TranslationProviderInfo>>(emptyList()) }
@@ -101,6 +103,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
     fun refreshSystemState() {
         isDefaultAssistant = AssistantStatusHelper.isDefaultAssistant(context)
         isScreenshotEnabled = AssistantStatusHelper.isAssistScreenshotEnabled(context)
+        selectedLanguageTag = AppLanguageManager.currentLanguageTag(context)
         translationProviders = app.translationManager.discoverProviders()
         installedBrowsers = app.browserDiscoveryManager.discoverBrowsers()
         scope.launch {
@@ -143,14 +146,16 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                 app.ocrEngine.resetEngine()
                 ocrStatus = app.ocrEngine.status()
                 importFeedback = buildString {
-                    if (result.imported.isNotEmpty()) append("Importiert: ${result.imported.joinToString()}")
+                    if (result.imported.isNotEmpty()) {
+                        append(context.getString(R.string.ocr_import_imported, result.imported.joinToString()))
+                    }
                     if (result.skipped.isNotEmpty()) {
                         if (isNotEmpty()) append(" · ")
-                        append("Übersprungen: ${result.skipped.joinToString()}")
+                        append(context.getString(R.string.ocr_import_skipped, result.skipped.joinToString()))
                     }
                     if (result.missing.isNotEmpty()) {
                         if (isNotEmpty()) append(" · ")
-                        append("Fehlend: ${result.missing.joinToString()}")
+                        append(context.getString(R.string.ocr_import_missing, result.missing.joinToString()))
                     }
                 }
             }
@@ -160,7 +165,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Glimpse") },
+                title = { Text(stringResource(R.string.app_name)) },
                 actions = {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -172,7 +177,9 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                         modifier = Modifier.padding(end = 16.dp),
                     ) {
                         Text(
-                            text = if (BuildConfig.HAS_UPLOAD_MODULE) "Standard" else "Offline",
+                            text = stringResource(
+                                if (BuildConfig.HAS_UPLOAD_MODULE) R.string.flavor_standard else R.string.flavor_offline,
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
@@ -189,10 +196,12 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            // 1. Assistent
-            SectionCard(title = "Assistent") {
+            // 1. Assistant
+            SectionCard(title = stringResource(R.string.section_assistant)) {
                 Text(
-                    text = if (isDefaultAssistant) "Aktiv" else "Nicht eingerichtet",
+                    text = stringResource(
+                        if (isDefaultAssistant) R.string.status_active else R.string.status_not_configured,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (isDefaultAssistant) {
                         MaterialTheme.colorScheme.primary
@@ -203,7 +212,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                 if (isDefaultAssistant && !isScreenshotEnabled) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "„Screenshot verwenden“ ist deaktiviert.",
+                        text = stringResource(R.string.assistant_screenshot_disabled_warning),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -211,22 +220,22 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { context.startActivity(AssistantStatusHelper.assistantSettingsIntent()) }) {
-                        Text("Einstellungen")
+                        Text(stringResource(R.string.action_settings))
                     }
                     OutlinedButton(onClick = { testImagePicker.launch("image/*") }) {
-                        Text("Bild testen")
+                        Text(stringResource(R.string.action_test_image))
                     }
                 }
             }
 
-            // 2. Suche
-            SectionCard(title = "Suche") {
+            // 2. Search
+            SectionCard(title = stringResource(R.string.section_search)) {
                 val defaultBrowser = installedBrowsers.firstOrNull { it.isDefault }
                 val otherBrowsers = installedBrowsers.filterNot { it.isDefault }
                 val selectedExists = settings.selectedBrowserPackage.isEmpty() ||
                     installedBrowsers.any { it.packageName == settings.selectedBrowserPackage }
 
-                Text("Browser", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.label_browser), style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
@@ -237,9 +246,9 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                         label = {
                             Text(
                                 if (defaultBrowser != null) {
-                                    "Standardbrowser (${defaultBrowser.displayName})"
+                                    stringResource(R.string.default_browser_with_name, defaultBrowser.displayName)
                                 } else {
-                                    "Standardbrowser"
+                                    stringResource(R.string.default_browser)
                                 },
                             )
                         },
@@ -255,7 +264,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("Suchmaschine", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.label_search_engine), style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (preset in SearchEnginePreset.DEFAULTS) {
@@ -264,7 +273,15 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                             onClick = {
                                 app.settingsStore.update { it.copy(selectedSearchEngineId = preset.id) }
                             },
-                            label = { Text(preset.name) },
+                            label = {
+                                Text(
+                                    if (preset.id == SearchEnginePreset.CUSTOM_ID) {
+                                        stringResource(R.string.option_custom)
+                                    } else {
+                                        preset.name
+                                    },
+                                )
+                            },
                         )
                     }
                 }
@@ -275,7 +292,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                         onValueChange = { url ->
                             app.settingsStore.update { it.copy(customSearchUrlTemplate = url) }
                         },
-                        label = { Text("URL mit %s") },
+                        label = { Text(stringResource(R.string.label_custom_url_template)) },
                         placeholder = { Text("https://searx.example/search?q=%s") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -283,15 +300,15 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                 }
             }
 
-            // 3. Bildsuche
-            SectionCard(title = "Bildsuche") {
+            // 3. Image search
+            SectionCard(title = stringResource(R.string.section_image_search)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Bildsuche im Browser",
+                        text = stringResource(R.string.toggle_browser_image_search),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
@@ -307,7 +324,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                 }
                 if (settings.enableBrowserImageSearch) {
                     Spacer(Modifier.height(10.dp))
-                    Text("Anbieter", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.label_provider), style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.height(4.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (provider in BrowserImageSearchProvider.DEFAULTS) {
@@ -316,7 +333,15 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                                 onClick = {
                                     app.settingsStore.update { it.copy(selectedImageSearchProviderId = provider.id) }
                                 },
-                                label = { Text(provider.name) },
+                                label = {
+                                    Text(
+                                        if (provider.id == BrowserImageSearchProvider.CUSTOM_ID) {
+                                            stringResource(R.string.option_custom)
+                                        } else {
+                                            provider.name
+                                        },
+                                    )
+                                },
                             )
                         }
                     }
@@ -327,7 +352,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                             onValueChange = { value ->
                                 app.settingsStore.update { it.copy(customImageSearchUrl = value) }
                             },
-                            label = { Text("Bildsuche-URL") },
+                            label = { Text(stringResource(R.string.label_image_search_url)) },
                             placeholder = { Text("https://tineye.com/") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -340,9 +365,12 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Für Photo Picker bereitstellen", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                text = "Temporärer Ausschnitt, automatisch gelöscht",
+                                text = stringResource(R.string.toggle_photo_picker),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.toggle_photo_picker_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -366,7 +394,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "Direkt-Upload",
+                            text = stringResource(R.string.toggle_direct_upload),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f),
                         )
@@ -386,7 +414,15 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                                     onClick = {
                                         app.settingsStore.update { it.copy(selectedUploadProviderId = provider.id) }
                                     },
-                                    label = { Text(provider.name) },
+                                    label = {
+                                        Text(
+                                            if (provider.id == ImageUploadProviderConfig.CUSTOM_ID) {
+                                                stringResource(R.string.option_custom_endpoint)
+                                            } else {
+                                                provider.name
+                                            },
+                                        )
+                                    },
                                 )
                             }
                         }
@@ -397,7 +433,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                                 onValueChange = { value ->
                                     app.settingsStore.update { it.copy(customUploadEndpointUrl = value) }
                                 },
-                                label = { Text("Upload-URL") },
+                                label = { Text(stringResource(R.string.label_upload_url)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -407,7 +443,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                                 onValueChange = { value ->
                                     app.settingsStore.update { it.copy(customUploadFileFieldName = value) }
                                 },
-                                label = { Text("Feldname") },
+                                label = { Text(stringResource(R.string.label_field_name)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -416,25 +452,25 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                 }
             }
 
-            // 4. Übersetzung
-            SectionCard(title = "Übersetzung") {
+            // 4. Translation
+            SectionCard(title = stringResource(R.string.section_translation)) {
                 val hasAidl = translationProviders.any { it.isAidl }
                 if (hasAidl) {
                     Text(
-                        text = "Inline-Übersetzung aktiv",
+                        text = stringResource(R.string.translation_inline_active),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
                 } else if (translationProviders.isEmpty()) {
                     Text(
-                        text = "Kein Dienst gefunden",
+                        text = stringResource(R.string.translation_no_service),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (translationProviders.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Anbieter", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.label_provider), style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.height(4.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (provider in translationProviders) {
@@ -450,11 +486,11 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("Zielsprache", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.label_target_language), style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((code, label) in listOf(
-                        "" to "App-Standard",
+                        "" to stringResource(R.string.target_language_app_default),
                         "de" to "DE",
                         "en" to "EN",
                         "fr" to "FR",
@@ -473,19 +509,19 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                 }
             }
 
-            // 5. Texterkennung
-            SectionCard(title = "Texterkennung") {
+            // 5. Text recognition
+            SectionCard(title = stringResource(R.string.section_ocr)) {
                 val modelSource = remember(ocrStatus, importFeedback) { app.ocrModelStore.resolveSource() }
                 val statusText = when (ocrStatus) {
-                    null -> "Prüfe…"
+                    null -> stringResource(R.string.ocr_status_checking)
                     OcrStatus.Ready -> when (modelSource) {
-                        OcrModelStore.ModelSource.CustomFiles -> "Bereit (Eigene Modelle)"
-                        OcrModelStore.ModelSource.BundledAssets -> "Bereit (Standard-Modell)"
-                        is OcrModelStore.ModelSource.Missing -> "Bereit"
+                        OcrModelStore.ModelSource.CustomFiles -> stringResource(R.string.ocr_status_ready_custom)
+                        OcrModelStore.ModelSource.BundledAssets -> stringResource(R.string.ocr_status_ready_bundled)
+                        is OcrModelStore.ModelSource.Missing -> stringResource(R.string.ocr_status_ready)
                     }
-                    OcrStatus.NativeRuntimeMissing -> "Runtime fehlt"
-                    is OcrStatus.ModelFilesMissing -> "Modelle fehlen"
-                    is OcrStatus.Error -> "Fehler"
+                    OcrStatus.NativeRuntimeMissing -> stringResource(R.string.ocr_status_runtime_missing)
+                    is OcrStatus.ModelFilesMissing -> stringResource(R.string.ocr_status_models_missing)
+                    is OcrStatus.Error -> stringResource(R.string.ocr_status_error)
                 }
                 Text(text = statusText, style = MaterialTheme.typography.bodyMedium)
                 importFeedback?.let { msg ->
@@ -497,7 +533,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("Auflösung", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.label_resolution), style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((size, label) in listOf(
@@ -517,7 +553,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { modelPicker.launch(arrayOf("*/*")) }) {
-                        Text("Eigene Modelle")
+                        Text(stringResource(R.string.action_custom_models))
                     }
                     if (modelSource is OcrModelStore.ModelSource.CustomFiles) {
                         OutlinedButton(
@@ -526,25 +562,25 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                                     app.ocrModelStore.clearAll()
                                     app.ocrEngine.resetEngine()
                                     ocrStatus = app.ocrEngine.status()
-                                    importFeedback = "Standard-Modell wiederhergestellt."
+                                    importFeedback = context.getString(R.string.ocr_default_model_restored)
                                 }
                             },
                         ) {
-                            Text("Zurücksetzen")
+                            Text(stringResource(R.string.action_reset))
                         }
                     }
                 }
             }
 
-            // 6. Datenschutz
-            SectionCard(title = "Datenschutz") {
+            // 6. Privacy
+            SectionCard(title = stringResource(R.string.section_privacy)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Auf Sperrbildschirm blockieren",
+                        text = stringResource(R.string.toggle_block_lockscreen),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
@@ -554,6 +590,30 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                             app.settingsStore.update { it.copy(blockOnLockscreen = checked) }
                         },
                     )
+                }
+            }
+
+            // 7. Language
+            SectionCard(title = stringResource(R.string.section_language)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = selectedLanguageTag.isEmpty(),
+                        onClick = {
+                            selectedLanguageTag = ""
+                            AppLanguageManager.setLanguageTag(context, "")
+                        },
+                        label = { Text(stringResource(R.string.language_system_default)) },
+                    )
+                    for (option in AppLanguageManager.SUPPORTED_LANGUAGES) {
+                        FilterChip(
+                            selected = selectedLanguageTag == option.languageTag,
+                            onClick = {
+                                selectedLanguageTag = option.languageTag
+                                AppLanguageManager.setLanguageTag(context, option.languageTag)
+                            },
+                            label = { Text(option.nativeLabel) },
+                        )
+                    }
                 }
             }
 

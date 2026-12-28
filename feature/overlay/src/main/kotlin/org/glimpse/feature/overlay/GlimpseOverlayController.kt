@@ -16,11 +16,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.glimpse.core.model.BarcodeKind
+import org.glimpse.core.model.BrowserImageSearchProvider
 import org.glimpse.core.model.DetectedBarcode
 import org.glimpse.core.model.GlimpseSettings
 import org.glimpse.core.model.NormalizedPoint
 import org.glimpse.core.model.OcrResult
+import org.glimpse.core.model.SelectionHandleAnchors
 import org.glimpse.core.model.SelectionRegion
+import org.glimpse.core.model.TextCursor
+import org.glimpse.core.model.TextHighlightSlice
+import org.glimpse.core.model.TextSelectionEngine
+import org.glimpse.core.model.TextSelectionSpan
 import org.glimpse.core.model.TranslationRequest
 import org.glimpse.core.model.TranslationResult
 import org.glimpse.feature.barcode.BarcodeScanner
@@ -60,7 +66,11 @@ data class GlimpseOverlayState(
     val ocrResult: OcrResult? = null,
     val barcodes: List<DetectedBarcode> = emptyList(),
     val selection: SelectionRegion? = null,
+    val textSelection: TextSelectionSpan? = null,
+    val textHighlights: List<TextHighlightSlice> = emptyList(),
+    val handleAnchors: SelectionHandleAnchors? = null,
     val selectedText: String = "",
+    val subSelectedText: String? = null,
     val translationState: TranslationUiState = TranslationUiState.Idle,
     val translatedBlocks: Map<String, String> = emptyMap(),
     val isTranslatingScreen: Boolean = false,
@@ -72,7 +82,10 @@ data class GlimpseOverlayState(
     val browserImageSearchEnabled: Boolean = false,
     val browserImageSearchProviderName: String = "",
     val imageUploadAvailable: Boolean = false,
-)
+) {
+    val activeText: String
+        get() = subSelectedText?.takeIf { it.isNotBlank() } ?: selectedText
+}
 
 class GlimpseOverlayController(
     private val context: Context,
@@ -90,17 +103,27 @@ class GlimpseOverlayController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var analysisJob: Job? = null
+    private var dragAnchorCursor: TextCursor? = null
 
     private val _state = MutableStateFlow(
         GlimpseOverlayState(
             browserImageSearchEnabled = settingsProvider().enableBrowserImageSearch,
-            browserImageSearchProviderName = settingsProvider().effectiveImageSearchProvider().name,
+            browserImageSearchProviderName = resolveImageSearchProviderName(settingsProvider()),
             imageUploadAvailable = reverseImageUploader.isAvailable &&
                 settingsProvider().enableReverseImageUpload,
             hasInlineTranslator = checkInlineTranslatorAvailable(),
         ),
     )
     val state: StateFlow<GlimpseOverlayState> = _state.asStateFlow()
+
+    private fun resolveImageSearchProviderName(settings: GlimpseSettings): String {
+        val provider = settings.effectiveImageSearchProvider()
+        return if (provider.id == BrowserImageSearchProvider.CUSTOM_ID) {
+            context.getString(R.string.overlay_custom_provider)
+        } else {
+            provider.name
+        }
+    }
 
     private fun checkInlineTranslatorAvailable(): Boolean = runCatching {
         translationManager.resolveProvider(settingsProvider().preferredTranslationProviderId)
@@ -110,11 +133,12 @@ class GlimpseOverlayController(
     fun setWaitingForCapture() {
         analysisJob?.cancel()
         analysisJob = null
+        dragAnchorCursor = null
         val settings = settingsProvider()
         _state.value = GlimpseOverlayState(
             isWaitingForCapture = true,
             browserImageSearchEnabled = settings.enableBrowserImageSearch,
-            browserImageSearchProviderName = settings.effectiveImageSearchProvider().name,
+            browserImageSearchProviderName = resolveImageSearchProviderName(settings),
             imageUploadAvailable = reverseImageUploader.isAvailable && settings.enableReverseImageUpload,
             hasInlineTranslator = checkInlineTranslatorAvailable(),
         )
@@ -144,7 +168,7 @@ class GlimpseOverlayController(
 
     fun setBlocked(reason: String) {
         setBlocked(
-            title = "Bildschirm geschützt",
+            title = context.getString(R.string.overlay_blocked_default_title),
             message = reason,
             showAssistantSettingsAction = false,
         )
@@ -153,10 +177,11 @@ class GlimpseOverlayController(
     fun resetForHide() {
         analysisJob?.cancel()
         analysisJob = null
+        dragAnchorCursor = null
         val settings = settingsProvider()
         _state.value = GlimpseOverlayState(
             browserImageSearchEnabled = settings.enableBrowserImageSearch,
-            browserImageSearchProviderName = settings.effectiveImageSearchProvider().name,
+            browserImageSearchProviderName = resolveImageSearchProviderName(settings),
             imageUploadAvailable = reverseImageUploader.isAvailable && settings.enableReverseImageUpload,
             hasInlineTranslator = checkInlineTranslatorAvailable(),
         )
@@ -172,7 +197,7 @@ class GlimpseOverlayController(
             isScanningOcr = true,
             isScanningBarcodes = true,
             browserImageSearchEnabled = settings.enableBrowserImageSearch,
-            browserImageSearchProviderName = settings.effectiveImageSearchProvider().name,
+            browserImageSearchProviderName = resolveImageSearchProviderName(settings),
             imageUploadAvailable = reverseImageUploader.isAvailable && settings.enableReverseImageUpload,
             hasInlineTranslator = checkInlineTranslatorAvailable(),
         )
@@ -185,30 +210,44 @@ class GlimpseOverlayController(
             _state.update { it.copy(barcodes = barcodes, isScanningBarcodes = false) }
 
             val ocr = ocrDeferred.await()
+            val sortedBlocks = TextSelectionEngine.sortInReadingOrder(ocr.blocks)
+            val sortedOcr = ocr.copy(blocks = sortedBlocks)
             _state.update { current ->
-                val updatedSelectedText = if (current.selectedText.isBlank() && current.selection != null) {
-                    extractIntersectingText(ocr, current.selection)
+                if (current.selectedText.isBlank() && current.selection != null) {
+                    val span = TextSelectionEngine.spanForRegion(sortedBlocks, current.selection)
+                    current.copy(
+                        ocrResult = sortedOcr,
+                        isScanningOcr = false,
+                        textSelection = span,
+                        textHighlights = span?.let { TextSelectionEngine.computeHighlights(sortedBlocks, it) }.orEmpty(),
+                        handleAnchors = span?.let { TextSelectionEngine.computeHandleAnchors(sortedBlocks, it) },
+                        selectedText = span?.let { TextSelectionEngine.extractText(sortedBlocks, it) }.orEmpty(),
+                        subSelectedText = null,
+                    )
                 } else {
-                    current.selectedText
+                    current.copy(
+                        ocrResult = sortedOcr,
+                        isScanningOcr = false,
+                    )
                 }
-                current.copy(
-                    ocrResult = ocr,
-                    isScanningOcr = false,
-                    selectedText = updatedSelectedText,
-                )
             }
         }
     }
 
     fun updateSelectionPath(points: List<NormalizedPoint>) {
         if (points.size < 2) return
+        dragAnchorCursor = null
         val region = SelectionRegion.fromPath(points)
-        val ocr = _state.value.ocrResult
-        val text = if (ocr != null) extractIntersectingText(ocr, region) else ""
+        val blocks = _state.value.ocrResult?.blocks.orEmpty()
+        val span = TextSelectionEngine.spanForRegion(blocks, region)
         _state.update {
             it.copy(
                 selection = region,
-                selectedText = text,
+                textSelection = span,
+                textHighlights = span?.let { s -> TextSelectionEngine.computeHighlights(blocks, s) }.orEmpty(),
+                handleAnchors = span?.let { s -> TextSelectionEngine.computeHandleAnchors(blocks, s) },
+                selectedText = span?.let { s -> TextSelectionEngine.extractText(blocks, s) }.orEmpty(),
+                subSelectedText = null,
                 translationState = TranslationUiState.Idle,
                 uploadState = UploadUiState.Idle,
             )
@@ -216,20 +255,107 @@ class GlimpseOverlayController(
     }
 
     fun clearSelection() {
+        dragAnchorCursor = null
         _state.update {
             it.copy(
                 selection = null,
+                textSelection = null,
+                textHighlights = emptyList(),
+                handleAnchors = null,
                 selectedText = "",
+                subSelectedText = null,
                 translationState = TranslationUiState.Idle,
                 uploadState = UploadUiState.Idle,
             )
         }
     }
 
-    fun selectTextBlock(text: String) {
+    fun selectBlock(blockIndex: Int) {
+        dragAnchorCursor = null
+        val blocks = _state.value.ocrResult?.blocks.orEmpty()
+        val span = TextSelectionEngine.spanForBlock(blocks, blockIndex) ?: return
         _state.update {
             it.copy(
+                selection = null,
+                textSelection = span,
+                textHighlights = TextSelectionEngine.computeHighlights(blocks, span),
+                handleAnchors = TextSelectionEngine.computeHandleAnchors(blocks, span),
+                selectedText = TextSelectionEngine.extractText(blocks, span),
+                subSelectedText = null,
+                translationState = TranslationUiState.Idle,
+            )
+        }
+    }
+
+    fun selectWordAt(blockIndex: Int, normalizedX: Float) {
+        dragAnchorCursor = null
+        val blocks = _state.value.ocrResult?.blocks.orEmpty()
+        val span = TextSelectionEngine.spanForWordAt(blocks, blockIndex, normalizedX) ?: return
+        _state.update {
+            it.copy(
+                selection = null,
+                textSelection = span,
+                textHighlights = TextSelectionEngine.computeHighlights(blocks, span),
+                handleAnchors = TextSelectionEngine.computeHandleAnchors(blocks, span),
+                selectedText = TextSelectionEngine.extractText(blocks, span),
+                subSelectedText = null,
+                translationState = TranslationUiState.Idle,
+            )
+        }
+    }
+
+    fun beginHandleDrag(isStartHandle: Boolean) {
+        val currentSpan = _state.value.textSelection?.normalized() ?: return
+        dragAnchorCursor = if (isStartHandle) currentSpan.end else currentSpan.start
+        _state.update { it.copy(selection = null) }
+    }
+
+    fun updateHandleDrag(point: NormalizedPoint) {
+        val anchor = dragAnchorCursor ?: return
+        val blocks = _state.value.ocrResult?.blocks.orEmpty()
+        if (blocks.isEmpty()) return
+        val moving = TextSelectionEngine.nearestCursor(blocks, point) ?: return
+        val span = TextSelectionEngine.spanFromAnchorAndMoving(blocks, anchor, moving)
+        _state.update {
+            it.copy(
+                textSelection = span,
+                textHighlights = TextSelectionEngine.computeHighlights(blocks, span),
+                handleAnchors = TextSelectionEngine.computeHandleAnchors(blocks, span),
+                selectedText = TextSelectionEngine.extractText(blocks, span),
+                subSelectedText = null,
+                translationState = TranslationUiState.Idle,
+            )
+        }
+    }
+
+    fun endHandleDrag() {
+        dragAnchorCursor = null
+    }
+
+    fun updateSubSelection(subText: String?) {
+        val cleaned = subText?.takeIf { it.isNotBlank() }
+        _state.update { current ->
+            if (current.subSelectedText == cleaned) {
+                current
+            } else {
+                current.copy(
+                    subSelectedText = cleaned,
+                    translationState = TranslationUiState.Idle,
+                )
+            }
+        }
+    }
+
+    fun selectTextBlock(text: String) {
+        dragAnchorCursor = null
+        _state.update {
+            it.copy(
+                selection = null,
+                textSelection = null,
+                textHighlights = emptyList(),
+                handleAnchors = null,
                 selectedText = text.trim(),
+                subSelectedText = null,
                 translationState = TranslationUiState.Idle,
             )
         }
@@ -253,11 +379,11 @@ class GlimpseOverlayController(
         if (text.isBlank()) return
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Glimpse", text))
-        _state.update { it.copy(feedbackMessage = "In Zwischenablage kopiert") }
+        _state.update { it.copy(feedbackMessage = context.getString(R.string.overlay_copied_to_clipboard)) }
     }
 
     fun searchSelectedText() {
-        val query = _state.value.selectedText.trim()
+        val query = _state.value.activeText.trim()
         if (query.isEmpty()) return
         val settings = settingsProvider()
         val template = settings.effectiveSearchUrlTemplate()
@@ -265,13 +391,15 @@ class GlimpseOverlayController(
             .onSuccess { onDismiss() }
             .onFailure { err ->
                 _state.update {
-                    it.copy(feedbackMessage = err.message ?: "Suche konnte nicht geöffnet werden")
+                    it.copy(
+                        feedbackMessage = err.message ?: context.getString(R.string.overlay_search_open_failed),
+                    )
                 }
             }
     }
 
     fun translateSelectedText() {
-        val text = _state.value.selectedText.trim()
+        val text = _state.value.activeText.trim()
         if (text.isEmpty()) return
         val settings = settingsProvider()
         val provider = translationManager.resolveProvider(settings.preferredTranslationProviderId)
@@ -279,7 +407,7 @@ class GlimpseOverlayController(
             _state.update {
                 it.copy(
                     translationState = TranslationUiState.Error(
-                        "Keine Übersetzungs-App oder kein AIDL-Dienst gefunden.",
+                        context.getString(R.string.overlay_no_translation_provider),
                     ),
                 )
             }
@@ -305,7 +433,7 @@ class GlimpseOverlayController(
                     _state.update {
                         it.copy(
                             translationState = TranslationUiState.Error(
-                                err.message ?: "Übersetzung fehlgeschlagen",
+                                err.message ?: context.getString(R.string.overlay_translation_failed),
                             ),
                         )
                     }
@@ -324,7 +452,7 @@ class GlimpseOverlayController(
 
         val blocks = current.ocrResult?.blocks.orEmpty().filter { it.text.isNotBlank() }
         if (blocks.isEmpty()) {
-            _state.update { it.copy(feedbackMessage = "Kein Text zum Übersetzen erkannt.") }
+            _state.update { it.copy(feedbackMessage = context.getString(R.string.overlay_no_text_to_translate)) }
             return
         }
 
@@ -334,7 +462,7 @@ class GlimpseOverlayController(
             _state.update {
                 it.copy(
                     hasInlineTranslator = false,
-                    feedbackMessage = "Kein Inline-AIDL-Übersetzer verfügbar.",
+                    feedbackMessage = context.getString(R.string.overlay_no_inline_translator),
                 )
             }
             return
@@ -372,7 +500,7 @@ class GlimpseOverlayController(
                 _state.update {
                     it.copy(
                         isTranslatingScreen = false,
-                        feedbackMessage = firstError ?: "Bildschirm-Übersetzung fehlgeschlagen.",
+                        feedbackMessage = firstError ?: context.getString(R.string.overlay_screen_translation_failed),
                     )
                 }
             } else {
@@ -404,7 +532,9 @@ class GlimpseOverlayController(
                 onDismiss()
             }.onFailure { err ->
                 _state.update {
-                    it.copy(feedbackMessage = err.message ?: "Bildsuche konnte nicht geöffnet werden")
+                    it.copy(
+                        feedbackMessage = err.message ?: context.getString(R.string.overlay_image_search_open_failed),
+                    )
                 }
             }
         }
@@ -414,10 +544,10 @@ class GlimpseOverlayController(
         val bitmap = _state.value.bitmap ?: return
         val rect = _state.value.selection?.boundingBox
         scope.launch {
-            imageShareLauncher.shareCrop(bitmap, rect, "Ausschnitt teilen")
+            imageShareLauncher.shareCrop(bitmap, rect, context.getString(R.string.overlay_action_share_crop))
                 .onFailure { err ->
                     _state.update {
-                        it.copy(feedbackMessage = err.message ?: "Teilen fehlgeschlagen")
+                        it.copy(feedbackMessage = err.message ?: context.getString(R.string.overlay_share_failed))
                     }
                 }
         }
@@ -432,7 +562,7 @@ class GlimpseOverlayController(
         val config = settings.effectiveUploadConfig()
         if (config.endpointUrl.isBlank()) {
             _state.update {
-                it.copy(uploadState = UploadUiState.Error("Kein Upload-Endpunkt konfiguriert."))
+                it.copy(uploadState = UploadUiState.Error(context.getString(R.string.overlay_no_upload_endpoint)))
             }
             return
         }
@@ -454,13 +584,21 @@ class GlimpseOverlayController(
                         .onSuccess { onDismiss() }
                         .onFailure { err ->
                             _state.update {
-                                it.copy(uploadState = UploadUiState.Error(err.message ?: "Browser-Fehler"))
+                                it.copy(
+                                    uploadState = UploadUiState.Error(
+                                        err.message ?: context.getString(R.string.overlay_browser_error),
+                                    ),
+                                )
                             }
                         }
                 }
                 .onFailure { err ->
                     _state.update {
-                        it.copy(uploadState = UploadUiState.Error(err.message ?: "Upload fehlgeschlagen"))
+                        it.copy(
+                            uploadState = UploadUiState.Error(
+                                err.message ?: context.getString(R.string.overlay_upload_failed),
+                            ),
+                        )
                     }
                 }
         }
@@ -471,7 +609,9 @@ class GlimpseOverlayController(
             browserLauncher.openUrl(barcode.rawValue, settingsProvider().selectedBrowserPackage)
                 .onSuccess { onDismiss() }
                 .onFailure { err ->
-                    _state.update { it.copy(feedbackMessage = err.message ?: "URL konnte nicht geöffnet werden") }
+                    _state.update {
+                        it.copy(feedbackMessage = err.message ?: context.getString(R.string.overlay_url_open_failed))
+                    }
                 }
         } else {
             copyText(barcode.rawValue)
@@ -497,14 +637,8 @@ class GlimpseOverlayController(
     fun destroy() {
         analysisJob?.cancel()
         analysisJob = null
+        dragAnchorCursor = null
         scope.cancel()
         imageShareLauncher.clearSharedCropCache()
-    }
-
-    private fun extractIntersectingText(ocr: OcrResult, region: SelectionRegion): String {
-        return ocr.blocks
-            .filter { it.bounds.intersects(region.boundingBox) }
-            .joinToString(separator = "\n") { it.text }
-            .trim()
     }
 }

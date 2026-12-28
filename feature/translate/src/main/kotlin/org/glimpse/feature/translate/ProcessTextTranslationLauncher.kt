@@ -33,7 +33,7 @@ class ProcessTextTranslationLauncher(
             context.startActivity(intent)
             TranslationResult(
                 originalText = request.text,
-                translatedText = "An ${info.displayName} übergeben",
+                translatedText = context.getString(R.string.translate_handed_off, info.displayName),
                 detectedSourceLang = null,
                 providerName = info.displayName,
             )

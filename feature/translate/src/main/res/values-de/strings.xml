@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="translate_error_generic">Übersetzungsfehler.</string>
+    <string name="translate_error_undetected_language">Ausgangssprache konnte nicht erkannt werden.</string>
+    <string name="translate_error_language_unavailable">Erkannte Sprache (%1$s) ist im Übersetzer nicht installiert.</string>
+    <string name="translate_error_empty_response">Leere Antwort vom Übersetzungsdienst.</string>
+    <string name="translate_error_null_binder">Übersetzungsdienst lieferte einen leeren Binder.</string>
+    <string name="translate_error_disconnected">Verbindung zum Übersetzungsdienst getrennt.</string>
+    <string name="translate_error_binding_died">AIDL-Binding zum Übersetzungsdienst wurde beendet.</string>
+    <string name="translate_error_null_binding">Übersetzungsdienst unterstützt kein Binding.</string>
+    <string name="translate_error_bind_failed">Konnte Übersetzungsdienst nicht binden: %1$s</string>
+    <string name="translate_handed_off">An %1$s übergeben</string>
+</resources>

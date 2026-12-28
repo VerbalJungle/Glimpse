@@ -37,6 +37,7 @@ class OfflineTranslatorAidlClient(
                         request = request,
                         providerName = info.displayName,
                         timeoutMs = requestTimeoutMs,
+                        context = context,
                     )
                 }
             }
@@ -55,6 +56,7 @@ class OfflineTranslatorAidlClient(
                             request = request,
                             providerName = info.displayName,
                             timeoutMs = requestTimeoutMs,
+                            context = context,
                         )
                     }
                 }
@@ -82,7 +84,9 @@ class OfflineTranslatorAidlClient(
                         if (service == null) {
                             safeUnbind()
                             if (cont.isActive) {
-                                cont.resumeWithException(IllegalStateException("Offline Translator lieferte null-Binder"))
+                                cont.resumeWithException(
+                                    IllegalStateException(context.getString(R.string.translate_error_null_binder)),
+                                )
                             }
                             return
                         }
@@ -95,21 +99,27 @@ class OfflineTranslatorAidlClient(
 
                     override fun onServiceDisconnected(name: ComponentName?) {
                         if (cont.isActive) {
-                            cont.resumeWithException(IllegalStateException("Verbindung zu Offline Translator getrennt"))
+                            cont.resumeWithException(
+                                IllegalStateException(context.getString(R.string.translate_error_disconnected)),
+                            )
                         }
                     }
 
                     override fun onBindingDied(name: ComponentName?) {
                         safeUnbind()
                         if (cont.isActive) {
-                            cont.resumeWithException(IllegalStateException("AIDL-Binding zu Offline Translator wurde beendet"))
+                            cont.resumeWithException(
+                                IllegalStateException(context.getString(R.string.translate_error_binding_died)),
+                            )
                         }
                     }
 
                     override fun onNullBinding(name: ComponentName?) {
                         safeUnbind()
                         if (cont.isActive) {
-                            cont.resumeWithException(IllegalStateException("Offline Translator unterstützt kein Binding"))
+                            cont.resumeWithException(
+                                IllegalStateException(context.getString(R.string.translate_error_null_binding)),
+                            )
                         }
                     }
                 }
@@ -121,7 +131,12 @@ class OfflineTranslatorAidlClient(
                     safeUnbind()
                     if (cont.isActive) {
                         cont.resumeWithException(
-                            IllegalStateException("Konnte Offline Translator nicht binden: ${componentName.flattenToShortString()}"),
+                            IllegalStateException(
+                                context.getString(
+                                    R.string.translate_error_bind_failed,
+                                    componentName.flattenToShortString(),
+                                ),
+                            ),
                         )
                     }
                 }
@@ -149,17 +164,25 @@ class OfflineTranslatorAidlClient(
             }
         }
 
-        internal fun formatTranslationError(error: TranslationError?): String {
-            if (error == null) return "Übersetzungsfehler."
+        internal fun formatTranslationError(
+            error: TranslationError?,
+            context: Context? = null,
+        ): String {
+            val generic = context?.getString(R.string.translate_error_generic) ?: "Translation error."
+            if (error == null) return generic
             return when (error.type) {
                 ErrorType.COULD_NOT_DETECT_LANGUAGE ->
-                    "Ausgangssprache konnte nicht erkannt werden."
-                ErrorType.DETECTED_BUT_UNAVAILABLE ->
-                    "Erkannte Sprache (${error.language ?: "?"}) ist im Übersetzer nicht installiert."
+                    context?.getString(R.string.translate_error_undetected_language)
+                        ?: "Source language could not be detected."
+                ErrorType.DETECTED_BUT_UNAVAILABLE -> {
+                    val lang = error.language ?: "?"
+                    context?.getString(R.string.translate_error_language_unavailable, lang)
+                        ?: "Detected language ($lang) is not installed in the translator."
+                }
                 ErrorType.UNEXPECTED ->
-                    error.message?.takeIf { it.isNotBlank() } ?: "Übersetzungsfehler."
+                    error.message?.takeIf { it.isNotBlank() } ?: generic
                 else ->
-                    error.message?.takeIf { it.isNotBlank() } ?: "Übersetzungsfehler."
+                    error.message?.takeIf { it.isNotBlank() } ?: generic
             }
         }
 
@@ -168,6 +191,7 @@ class OfflineTranslatorAidlClient(
             request: TranslationRequest,
             providerName: String,
             timeoutMs: Long = 15_000L,
+            context: Context? = null,
         ): TranslationResult {
             val fromLang = normalizeLanguageCode(request.sourceLang)
             val toLang = normalizeLanguageCode(request.targetLang)
@@ -178,7 +202,9 @@ class OfflineTranslatorAidlClient(
                         override fun onTranslationResult(translatedText: String?) {
                             if (!cont.isActive) return
                             if (translatedText == null) {
-                                cont.resumeWithException(IllegalStateException("Leere Antwort vom Übersetzungsdienst."))
+                                val msg = context?.getString(R.string.translate_error_empty_response)
+                                    ?: "Empty response from translation service."
+                                cont.resumeWithException(IllegalStateException(msg))
                             } else {
                                 cont.resume(translatedText)
                             }
@@ -186,7 +212,7 @@ class OfflineTranslatorAidlClient(
 
                         override fun onTranslationError(error: TranslationError?) {
                             if (!cont.isActive) return
-                            cont.resumeWithException(IllegalStateException(formatTranslationError(error)))
+                            cont.resumeWithException(IllegalStateException(formatTranslationError(error, context)))
                         }
                     }
 

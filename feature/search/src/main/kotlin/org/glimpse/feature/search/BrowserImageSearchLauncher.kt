@@ -44,7 +44,7 @@ class BrowserImageSearchLauncher(
         require(
             url.startsWith("https://", ignoreCase = true) ||
                 url.startsWith("http://", ignoreCase = true),
-        ) { "Bildsuche-URL muss mit https:// oder http:// beginnen." }
+        ) { context.getString(R.string.search_image_url_invalid) }
 
         val contentUri = imageShareLauncher.writeCropToCacheUri(bitmap, rect)
 
@@ -68,10 +68,15 @@ class BrowserImageSearchLauncher(
 
         browserLauncher.openUrl(url, browserPackage).getOrThrow()
 
-        val message = if (savedToGallery) {
-            "Ausschnitt bereit – in ${provider.name} auf Upload tippen (1. Bild)"
+        val providerName = if (provider.id == BrowserImageSearchProvider.CUSTOM_ID) {
+            context.getString(R.string.search_custom_provider)
         } else {
-            "Ausschnitt kopiert – in ${provider.name} einfügen"
+            provider.name
+        }
+        val message = if (savedToGallery) {
+            context.getString(R.string.search_crop_ready_upload, providerName)
+        } else {
+            context.getString(R.string.search_crop_copied_paste, providerName)
         }
         withContext(Dispatchers.Main) {
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()

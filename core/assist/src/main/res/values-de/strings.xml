@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="glimpse_share_label">Mit Glimpse analysieren</string>
+
+    <string name="assist_lockscreen_title">Sperrbildschirm aktiv</string>
+    <string name="assist_lockscreen_message">Aus Sicherheitsgründen ist Glimpse auf dem Sperrbildschirm deaktiviert.</string>
+    <string name="assist_screen_protected_title">Bildschirm geschützt</string>
+    <string name="assist_screen_protected_message">Diese App blockiert Bildschirmfotos (FLAG_SECURE). Glimpse respektiert diese Schutzrichtlinie.</string>
+    <string name="assist_screenshot_error_title">Screenshot-Fehler</string>
+    <string name="assist_screenshot_error_message">Der aufgenommene Screenshot konnte nicht verarbeitet werden.</string>
+    <string name="assist_screenshot_disabled_title">Screenshot-Zugriff deaktiviert</string>
+    <string name="assist_screenshot_disabled_message">Aktiviere in den Android-Assistenten-Einstellungen „Screenshot verwenden“ für Glimpse.</string>
+
+    <string name="share_no_image_provided">Kein Bild übergeben.</string>
+    <string name="share_image_load_failed">Bild konnte nicht geladen werden.</string>
+</resources>

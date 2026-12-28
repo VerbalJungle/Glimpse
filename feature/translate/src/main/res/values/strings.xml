@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="translate_error_generic">Translation error.</string>
+    <string name="translate_error_undetected_language">Source language could not be detected.</string>
+    <string name="translate_error_language_unavailable">Detected language (%1$s) is not installed in the translator.</string>
+    <string name="translate_error_empty_response">Empty response from translation service.</string>
+    <string name="translate_error_null_binder">Translation service returned a null binder.</string>
+    <string name="translate_error_disconnected">Connection to translation service lost.</string>
+    <string name="translate_error_binding_died">AIDL binding to translation service ended.</string>
+    <string name="translate_error_null_binding">Translation service does not support binding.</string>
+    <string name="translate_error_bind_failed">Could not bind to translation service: %1$s</string>
+    <string name="translate_handed_off">Sent to %1$s</string>
+</resources>

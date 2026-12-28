@@ -38,7 +38,7 @@ class NcnnPpOcrEngine(
     override suspend fun recognize(bitmap: Bitmap): OcrResult = withContext(Dispatchers.Default) {
         val startMs = SystemClock.elapsedRealtime()
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
-            return@withContext OcrResult(emptyList(), OcrStatus.Error("Ungültiges Bitmap"), 0L)
+            return@withContext OcrResult(emptyList(), OcrStatus.Error("Invalid bitmap"), 0L)
         }
 
         if (!NativePpOcrBridge.isNcnnCompiled()) {

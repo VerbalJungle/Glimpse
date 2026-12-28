@@ -4,11 +4,7 @@ plugins {
 
 android {
     namespace = "org.glimpse.feature.search"
-    compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
-    }
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 33

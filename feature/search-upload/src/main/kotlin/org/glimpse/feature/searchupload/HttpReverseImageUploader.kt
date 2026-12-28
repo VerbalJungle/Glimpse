@@ -24,9 +24,9 @@ class HttpReverseImageUploader(
         runCatching {
             val endpoint = config.endpointUrl.trim()
             require(endpoint.startsWith("https://", ignoreCase = true) || endpoint.startsWith("http://", ignoreCase = true)) {
-                "Endpunkt-URL muss mit https:// oder http:// beginnen."
+                "Endpoint URL must start with https:// or http://."
             }
-            require(pngBytes.isNotEmpty()) { "Bilddaten sind leer." }
+            require(pngBytes.isNotEmpty()) { "Image data is empty." }
 
             val boundary = "----GlimpseBoundary${UUID.randomUUID().toString().replace("-", "")}"
             val fieldName = config.fileFieldName.trim().ifEmpty { "image" }
@@ -65,7 +65,7 @@ class HttpReverseImageUploader(
                 val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
 
                 if (code !in 200..299) {
-                    throw IllegalStateException("Upload fehlgeschlagen (HTTP $code)")
+                    throw IllegalStateException("Upload failed (HTTP $code)")
                 }
 
                 val jsonUrl = runCatching {
@@ -77,7 +77,7 @@ class HttpReverseImageUploader(
                 }
 
                 throw IllegalStateException(
-                    "Antwort enthielt keine Redirect-URL oder JSON-Feld 'url' (HTTP $code).",
+                    "Response did not contain a redirect URL or JSON 'url' field (HTTP $code).",
                 )
             } finally {
                 connection.disconnect()

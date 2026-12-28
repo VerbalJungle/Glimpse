@@ -9,6 +9,5 @@ build/
 .externalNativeBuild
 .cxx
 local.properties
-third_party/
 skills/
 OCR/

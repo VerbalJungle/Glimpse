@@ -23,7 +23,7 @@ class OfflineTranslatorAidlClientTest {
             type = ErrorType.COULD_NOT_DETECT_LANGUAGE
         }
         assertEquals(
-            "Ausgangssprache konnte nicht erkannt werden.",
+            "Source language could not be detected.",
             OfflineTranslatorAidlClient.formatTranslationError(undetected),
         )
 
@@ -32,7 +32,7 @@ class OfflineTranslatorAidlClientTest {
             language = "Japanese"
         }
         assertEquals(
-            "Erkannte Sprache (Japanese) ist im Übersetzer nicht installiert.",
+            "Detected language (Japanese) is not installed in the translator.",
             OfflineTranslatorAidlClient.formatTranslationError(unavailable),
         )
 
@@ -50,12 +50,12 @@ class OfflineTranslatorAidlClientTest {
             message = "   "
         }
         assertEquals(
-            "Übersetzungsfehler.",
+            "Translation error.",
             OfflineTranslatorAidlClient.formatTranslationError(unexpectedBlank),
         )
 
         assertEquals(
-            "Übersetzungsfehler.",
+            "Translation error.",
             OfflineTranslatorAidlClient.formatTranslationError(null),
         )
     }

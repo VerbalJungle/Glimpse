@@ -41,13 +41,13 @@ class GlimpseShareActivity : ComponentActivity() {
         val imageUri = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
             ?: intent.data
         if (imageUri == null) {
-            controller.setBlocked("Kein Bild übergeben.")
+            controller.setBlocked(getString(R.string.share_no_image_provided))
             return
         }
 
         val decoded = decodeSampledBitmap(imageUri, MAX_DIMENSION_PX)
         if (decoded == null) {
-            controller.setBlocked("Bild konnte nicht geladen werden.")
+            controller.setBlocked(getString(R.string.share_image_load_failed))
             return
         }
 

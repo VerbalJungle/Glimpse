@@ -1,0 +1,6 @@
+Initial release (0.1.0):
+- On-device OCR via ncnn with bundled PP-OCR Tiny model
+- Offline QR and barcode recognition via zxing-cpp
+- Modular AIDL translation (Offline Translator integration)
+- Browser text search and opt-in browser image search (TinEye default)
+- VoiceInteractionService, Quick Settings tile, and ACTION_SEND share entry

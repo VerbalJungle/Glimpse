@@ -5,11 +5,7 @@ plugins {
 
 android {
     namespace = "org.glimpse.core.assist"
-    compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
-    }
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 33

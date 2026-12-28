@@ -21,28 +21,13 @@ data class SearchEnginePreset(
                 queryUrlTemplate = "https://duckduckgo.com/?q=%s",
             ),
             SearchEnginePreset(
-                id = "startpage",
-                name = "Startpage",
-                queryUrlTemplate = "https://www.startpage.com/sp/search?query=%s",
-            ),
-            SearchEnginePreset(
-                id = "qwant",
-                name = "Qwant",
-                queryUrlTemplate = "https://www.qwant.com/?q=%s",
-            ),
-            SearchEnginePreset(
-                id = "kagi",
-                name = "Kagi",
-                queryUrlTemplate = "https://kagi.com/search?q=%s",
-            ),
-            SearchEnginePreset(
                 id = "brave",
-                name = "Brave Search",
+                name = "Brave",
                 queryUrlTemplate = "https://search.brave.com/search?q=%s",
             ),
             SearchEnginePreset(
                 id = CUSTOM_ID,
-                name = "Eigene / SearXNG",
+                name = "Custom",
                 queryUrlTemplate = "",
             ),
         )
@@ -68,11 +53,6 @@ data class BrowserImageSearchProvider(
                 searchPageUrl = "https://tineye.com/",
             ),
             BrowserImageSearchProvider(
-                id = "kagi",
-                name = "Kagi",
-                searchPageUrl = "https://kagi.com/images",
-            ),
-            BrowserImageSearchProvider(
                 id = "saucenao",
                 name = "SauceNAO",
                 searchPageUrl = "https://saucenao.com/",
@@ -84,7 +64,7 @@ data class BrowserImageSearchProvider(
             ),
             BrowserImageSearchProvider(
                 id = CUSTOM_ID,
-                name = "Eigene URL",
+                name = "Custom",
                 searchPageUrl = "",
             ),
         )
@@ -119,7 +99,7 @@ data class ImageUploadProviderConfig(
             ),
             ImageUploadProviderConfig(
                 id = CUSTOM_ID,
-                name = "Eigener Endpunkt",
+                name = "Custom endpoint",
                 endpointUrl = "",
                 fileFieldName = "image",
             ),

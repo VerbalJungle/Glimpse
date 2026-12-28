@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="overlay_capturing_screen">Capturing screen…</string>
+    <string name="overlay_screenshot_description">Screenshot</string>
+    <string name="overlay_close">Close</string>
+    <string name="overlay_toggle_text_highlights">Toggle text highlights</string>
+    <string name="overlay_hint_circle_or_tap">Circle a region or tap text / code</string>
+    <string name="overlay_translating">Translating…</string>
+    <string name="overlay_copy_translation">Copy translation</string>
+    <string name="overlay_uploading_image">Uploading image…</string>
+    <string name="overlay_action_copy">Copy</string>
+    <string name="overlay_action_translate">Translate</string>
+    <string name="overlay_action_search_browser">Search in browser</string>
+    <string name="overlay_action_translating_screen">Translating screen…</string>
+    <string name="overlay_action_show_original">Show original</string>
+    <string name="overlay_action_translate_screen">Translate screen</string>
+    <string name="overlay_action_image_search">Image search (%1$s)</string>
+    <string name="overlay_action_share_crop">Share crop</string>
+    <string name="overlay_action_image_upload">Image search (upload)</string>
+    <string name="overlay_action_clear_selection">Clear selection</string>
+    <string name="overlay_action_open_assistant_settings">Open assistant settings</string>
+
+    <string name="overlay_ocr_analyzing">Analyzing…</string>
+    <string name="overlay_ocr_ncnn_missing">OCR: ncnn missing</string>
+    <string name="overlay_ocr_models_missing">OCR: models missing</string>
+    <string name="overlay_ocr_error">OCR: error</string>
+    <plurals name="overlay_ocr_blocks">
+        <item quantity="one">OCR: %1$d block</item>
+        <item quantity="other">OCR: %1$d blocks</item>
+    </plurals>
+    <plurals name="overlay_ocr_blocks_with_time">
+        <item quantity="one">OCR: %1$d block · %2$d ms</item>
+        <item quantity="other">OCR: %1$d blocks · %2$d ms</item>
+    </plurals>
+
+    <string name="overlay_blocked_default_title">Screen protected</string>
+    <string name="overlay_custom_provider">Custom</string>
+    <string name="overlay_copied_to_clipboard">Copied to clipboard</string>
+    <string name="overlay_search_open_failed">Could not open search</string>
+    <string name="overlay_no_translation_provider">No translation app or AIDL service found.</string>
+    <string name="overlay_translation_failed">Translation failed</string>
+    <string name="overlay_no_text_to_translate">No text detected to translate.</string>
+    <string name="overlay_no_inline_translator">No inline AIDL translator available.</string>
+    <string name="overlay_screen_translation_failed">Screen translation failed.</string>
+    <string name="overlay_image_search_open_failed">Could not open image search</string>
+    <string name="overlay_share_failed">Sharing failed</string>
+    <string name="overlay_no_upload_endpoint">No upload endpoint configured.</string>
+    <string name="overlay_browser_error">Browser error</string>
+    <string name="overlay_upload_failed">Upload failed</string>
+    <string name="overlay_url_open_failed">Could not open URL</string>
+</resources>

@@ -50,7 +50,7 @@ Im Overlay kann ein Bereich per **Kreis/Lasso** eingekreist oder erkannter Text 
 - **Texterkennung:** Die mitgelieferten PP-OCR-Tiny-Modelle funktionieren sofort. Über die Auflösungs-Chips (`512` / `736` / `960 px`) lässt sich das Verhältnis zwischen Geschwindigkeit und Detailgrad steuern. Eigene `ncnn`-Modelle (`det.ncnn.param`, `det.ncnn.bin`, `rec.ncnn.param`, `rec.ncnn.bin`, `keys.txt`) können per SAF importiert und jederzeit wieder zurückgesetzt werden.
 - **Datenschutz:** Sperrbildschirm-Blockierung ist standardmäßig aktiv.
 - **Build-Flavors & Eigenbau:**
-  - Vor dem ersten Native-Build die Upstream-Quelltexte (ohne Binaries) über `./scripts/fetch-sources.sh` nach `third_party/` laden.
+  - Mit `git clone --recursive` klonen (oder `git submodule update --init` bzw. `./scripts/fetch-sources.sh` ausführen), damit die gepinnten Quellcode-Submodules für `ncnn` und `zxing-cpp` unter `third_party/` vorhanden sind.
   - `offline` (Standard): komplett ohne `INTERNET`-Berechtigung (`./gradlew :app:assembleOfflineDebug`).
   - `standard`: enthält zusätzlich das isolierte Modul `:feature:search-upload` (`INTERNET` nur für opt-in Direkt-Upload, `./gradlew :app:assembleStandardDebug`).
 
@@ -70,7 +70,7 @@ Glimpse/
 │   ├── search-upload/       # Optionales Direkt-Upload-Modul (nur Flavor 'standard')
 │   └── overlay/             # Jetpack-Compose-Overlay (Lasso, Text-Highlights, Aktionen)
 ├── scripts/
-│   └── fetch-sources.sh     # Lädt reine Quelltexte für ncnn & zxing-cpp (kein Binary-Download)
+│   └── fetch-sources.sh     # Initialisiert die ncnn- & zxing-cpp-Submodules (Fallback-Klon ohne .git)
 ├── gradle/                  # Gradle Wrapper & Version Catalog (libs.versions.toml)
 ├── build.gradle.kts
 └── settings.gradle.kts

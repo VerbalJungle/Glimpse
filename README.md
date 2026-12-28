@@ -51,7 +51,7 @@ In the overlay, you can circle a region using **Circle/Lasso** or tap recognized
 - **Text recognition:** The bundled PP-OCR Tiny models work out of the box. The resolution chips (`512` / `736` / `960 px`) control the trade-off between speed and detail. Custom `ncnn` models (`det.ncnn.param`, `det.ncnn.bin`, `rec.ncnn.param`, `rec.ncnn.bin`, `keys.txt`) can be imported via SAF and reset at any time.
 - **Privacy:** Lock screen blocking is enabled by default.
 - **Build flavors & building from source:**
-  - Before the first native build, fetch the upstream source code (without binaries) into `third_party/` using `./scripts/fetch-sources.sh` 
+  - Clone with `git clone --recursive` (or run `git submodule update --init` / `./scripts/fetch-sources.sh`) so the pinned `ncnn` and `zxing-cpp` source submodules are present under `third_party/`.
   - `offline` (default): completely without `INTERNET` permission (`./gradlew :app:assembleOfflineDebug`).
   - `standard`: additionally includes the isolated `:feature:search-upload` module (`INTERNET` only for opt-in direct upload, `./gradlew :app:assembleStandardDebug`).
 
@@ -71,7 +71,7 @@ Glimpse/
 │   ├── search-upload/       # Optional direct-upload module (flavor 'standard' only)
 │   └── overlay/             # Jetpack Compose overlay (lasso, text highlights, actions)
 ├── scripts/
-│   └── fetch-sources.sh     # Fetches pure source code for ncnn & zxing-cpp (no binary downloads)
+│   └── fetch-sources.sh     # Initializes ncnn & zxing-cpp source submodules (fallback clone without .git)
 ├── gradle/                  # Gradle wrapper & version catalog (libs.versions.toml)
 ├── build.gradle.kts
 └── settings.gradle.kts

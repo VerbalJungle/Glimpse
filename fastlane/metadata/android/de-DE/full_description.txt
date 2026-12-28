@@ -1,0 +1,14 @@
+Glimpse ist eine leichtgewichtige, offene und datenschutzfreundliche Circle-to-Search-Alternative für Android (ab Android 13 / API 33). Sie läuft als regulärer VoiceInteractionService statt über AccessibilityService, benötigt kein permanentes Overlay, kommt mit minimalen Berechtigungen aus und ist vollständig unabhängig von Google.
+
+Features:
+- On-Device-Texterkennung (OCR): Lokale Erkennung über ncnn (Build from Source, ARM NEON / FP16, ohne OpenCV) mit gebündeltem PP-OCR-Tiny-Modell (~3,1 MB), einstellbarer Auflösung (512 / 736 / 960 px) und optionalem Import eigener Modelle per SAF.
+- QR- und Barcode-Erkennung: Offline-Erkennung via zxing-cpp (Build from Source).
+- Modulare Übersetzung ohne eigenes schweres Modell: Native AIDL-Anbindung an Offline Translator (dev.davidv.translator) für Inline- und In-Place-Bildschirmübersetzung, generische IGlimpseTranslationProvider-Schnittstelle sowie Fallback auf installierte Übersetzungs-Apps über ACTION_TRANSLATE / ACTION_PROCESS_TEXT.
+- Datenschutzfreundliche Textsuche: Übergibt markierten oder eingekreisten Text direkt an den Standardbrowser oder jeden anderen automatisch erkannten Browser.
+- Optionale, modulare Bildsuche: Standardmäßig deaktiviert (Opt-in). Öffnet den gewählten Anbieter direkt im Browser (Standard: TinEye), legt den Ausschnitt in die Zwischenablage und optional temporär als einzelne Datei für den Android Photo Picker ab (ohne Speicherberechtigung, automatische Löschung beim nächsten Start).
+- Minimale Berechtigungen: Der Offline-Build hat keine Netzwerk-Berechtigungen (kein INTERNET), keinen AccessibilityService, kein SYSTEM_ALERT_WINDOW, kein RECORD_AUDIO, keine Speicherberechtigungen und kein QUERY_ALL_PACKAGES.
+
+Aufruf:
+- Diagonaler Swipe aus einer der unteren Bildschirmecken (Gestennavigation)
+- Home-Taste lange gedrückt halten (3-Button-Navigation)
+- Beliebiges Bild über ACTION_SEND an Glimpse teilen

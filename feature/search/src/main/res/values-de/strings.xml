@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_image_url_invalid">Bildsuche-URL muss mit https:// oder http:// beginnen.</string>
+    <string name="search_crop_ready_upload">Ausschnitt bereit – in %1$s auf Upload tippen (1. Bild)</string>
+    <string name="search_crop_copied_paste">Ausschnitt kopiert – in %1$s einfügen</string>
+    <string name="search_custom_provider">Eigene</string>
+</resources>
