@@ -88,7 +88,7 @@ data class GlimpseOverlayState(
 }
 
 class GlimpseOverlayController(
-    private val context: Context,
+    context: Context,
     private val ocrEngine: OcrEngine,
     private val barcodeScanner: BarcodeScanner,
     private val translationManager: TranslationDiscoveryManager,
@@ -101,6 +101,8 @@ class GlimpseOverlayController(
     private val onOpenSettings: () -> Unit,
     private val onOpenAssistantSettings: (() -> Unit)? = null,
 ) {
+    @Volatile
+    private var localizedContext: Context = context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var analysisJob: Job? = null
     private var dragAnchorCursor: TextCursor? = null
@@ -116,10 +118,17 @@ class GlimpseOverlayController(
     )
     val state: StateFlow<GlimpseOverlayState> = _state.asStateFlow()
 
+    fun updateLocalizedContext(newContext: Context) {
+        localizedContext = newContext
+        _state.update {
+            it.copy(browserImageSearchProviderName = resolveImageSearchProviderName(settingsProvider()))
+        }
+    }
+
     private fun resolveImageSearchProviderName(settings: GlimpseSettings): String {
         val provider = settings.effectiveImageSearchProvider()
         return if (provider.id == BrowserImageSearchProvider.CUSTOM_ID) {
-            context.getString(R.string.overlay_custom_provider)
+            localizedContext.getString(R.string.overlay_custom_provider)
         } else {
             provider.name
         }
@@ -168,7 +177,7 @@ class GlimpseOverlayController(
 
     fun setBlocked(reason: String) {
         setBlocked(
-            title = context.getString(R.string.overlay_blocked_default_title),
+            title = localizedContext.getString(R.string.overlay_blocked_default_title),
             message = reason,
             showAssistantSettingsAction = false,
         )
@@ -377,9 +386,9 @@ class GlimpseOverlayController(
 
     fun copyText(text: String) {
         if (text.isBlank()) return
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clipboard = localizedContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Glimpse", text))
-        _state.update { it.copy(feedbackMessage = context.getString(R.string.overlay_copied_to_clipboard)) }
+        _state.update { it.copy(feedbackMessage = localizedContext.getString(R.string.overlay_copied_to_clipboard)) }
     }
 
     fun searchSelectedText() {
@@ -392,7 +401,7 @@ class GlimpseOverlayController(
             .onFailure { err ->
                 _state.update {
                     it.copy(
-                        feedbackMessage = err.message ?: context.getString(R.string.overlay_search_open_failed),
+                        feedbackMessage = err.message ?: localizedContext.getString(R.string.overlay_search_open_failed),
                     )
                 }
             }
@@ -407,7 +416,7 @@ class GlimpseOverlayController(
             _state.update {
                 it.copy(
                     translationState = TranslationUiState.Error(
-                        context.getString(R.string.overlay_no_translation_provider),
+                        localizedContext.getString(R.string.overlay_no_translation_provider),
                     ),
                 )
             }
@@ -433,7 +442,7 @@ class GlimpseOverlayController(
                     _state.update {
                         it.copy(
                             translationState = TranslationUiState.Error(
-                                err.message ?: context.getString(R.string.overlay_translation_failed),
+                                err.message ?: localizedContext.getString(R.string.overlay_translation_failed),
                             ),
                         )
                     }
@@ -452,7 +461,7 @@ class GlimpseOverlayController(
 
         val blocks = current.ocrResult?.blocks.orEmpty().filter { it.text.isNotBlank() }
         if (blocks.isEmpty()) {
-            _state.update { it.copy(feedbackMessage = context.getString(R.string.overlay_no_text_to_translate)) }
+            _state.update { it.copy(feedbackMessage = localizedContext.getString(R.string.overlay_no_text_to_translate)) }
             return
         }
 
@@ -462,7 +471,7 @@ class GlimpseOverlayController(
             _state.update {
                 it.copy(
                     hasInlineTranslator = false,
-                    feedbackMessage = context.getString(R.string.overlay_no_inline_translator),
+                    feedbackMessage = localizedContext.getString(R.string.overlay_no_inline_translator),
                 )
             }
             return
@@ -500,7 +509,7 @@ class GlimpseOverlayController(
                 _state.update {
                     it.copy(
                         isTranslatingScreen = false,
-                        feedbackMessage = firstError ?: context.getString(R.string.overlay_screen_translation_failed),
+                        feedbackMessage = firstError ?: localizedContext.getString(R.string.overlay_screen_translation_failed),
                     )
                 }
             } else {
@@ -533,7 +542,7 @@ class GlimpseOverlayController(
             }.onFailure { err ->
                 _state.update {
                     it.copy(
-                        feedbackMessage = err.message ?: context.getString(R.string.overlay_image_search_open_failed),
+                        feedbackMessage = err.message ?: localizedContext.getString(R.string.overlay_image_search_open_failed),
                     )
                 }
             }
@@ -544,10 +553,10 @@ class GlimpseOverlayController(
         val bitmap = _state.value.bitmap ?: return
         val rect = _state.value.selection?.boundingBox
         scope.launch {
-            imageShareLauncher.shareCrop(bitmap, rect, context.getString(R.string.overlay_action_share_crop))
+            imageShareLauncher.shareCrop(bitmap, rect, localizedContext.getString(R.string.overlay_action_share_crop))
                 .onFailure { err ->
                     _state.update {
-                        it.copy(feedbackMessage = err.message ?: context.getString(R.string.overlay_share_failed))
+                        it.copy(feedbackMessage = err.message ?: localizedContext.getString(R.string.overlay_share_failed))
                     }
                 }
         }
@@ -562,7 +571,7 @@ class GlimpseOverlayController(
         val config = settings.effectiveUploadConfig()
         if (config.endpointUrl.isBlank()) {
             _state.update {
-                it.copy(uploadState = UploadUiState.Error(context.getString(R.string.overlay_no_upload_endpoint)))
+                it.copy(uploadState = UploadUiState.Error(localizedContext.getString(R.string.overlay_no_upload_endpoint)))
             }
             return
         }
@@ -586,7 +595,7 @@ class GlimpseOverlayController(
                             _state.update {
                                 it.copy(
                                     uploadState = UploadUiState.Error(
-                                        err.message ?: context.getString(R.string.overlay_browser_error),
+                                        err.message ?: localizedContext.getString(R.string.overlay_browser_error),
                                     ),
                                 )
                             }
@@ -596,7 +605,7 @@ class GlimpseOverlayController(
                     _state.update {
                         it.copy(
                             uploadState = UploadUiState.Error(
-                                err.message ?: context.getString(R.string.overlay_upload_failed),
+                                err.message ?: localizedContext.getString(R.string.overlay_upload_failed),
                             ),
                         )
                     }
@@ -610,7 +619,7 @@ class GlimpseOverlayController(
                 .onSuccess { onDismiss() }
                 .onFailure { err ->
                     _state.update {
-                        it.copy(feedbackMessage = err.message ?: context.getString(R.string.overlay_url_open_failed))
+                        it.copy(feedbackMessage = err.message ?: localizedContext.getString(R.string.overlay_url_open_failed))
                     }
                 }
         } else {

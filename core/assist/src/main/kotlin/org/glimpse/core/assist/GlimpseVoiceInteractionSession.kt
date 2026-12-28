@@ -1,7 +1,10 @@
 package org.glimpse.core.assist
 
 import android.app.KeyguardManager
+import android.app.LocaleManager
 import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -14,7 +17,12 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.WindowCompat
 import org.glimpse.feature.overlay.GlimpseOverlayController
@@ -28,11 +36,14 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
     private var currentBitmap: Bitmap? = null
     private var blockedOnLockscreen: Boolean = false
     private var blockedBySystemSetting: Boolean = false
+    private val localizedContextState = mutableStateOf(resolveLocalizedContext(context))
 
     override fun onCreateContentView(): View {
+        val initialCtx = resolveLocalizedContext(context)
+        localizedContextState.value = initialCtx
         val host = SessionComposeHost().also { composeHost = it }
         val ctrl = GlimpseRuntimeRegistry.createOverlayController(
-            context = context,
+            context = initialCtx,
             onDismiss = { hide() },
             onOpenSettings = {
                 hide()
@@ -55,8 +66,15 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
         val composeView = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                MaterialTheme(colorScheme = darkColorScheme()) {
-                    GlimpseOverlayScreen(controller = ctrl)
+                val localizedCtx = localizedContextState.value
+                CompositionLocalProvider(
+                    LocalContext provides localizedCtx,
+                    LocalConfiguration provides localizedCtx.resources.configuration,
+                    LocalResources provides localizedCtx.resources,
+                ) {
+                    MaterialTheme(colorScheme = darkColorScheme()) {
+                        GlimpseOverlayScreen(controller = ctrl)
+                    }
                 }
             }
         }
@@ -78,6 +96,11 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
                 WindowManager.LayoutParams.MATCH_PARENT,
             )
         }
+
+        // Refresh localized Context before resetting state so dynamic LocaleManager changes apply immediately.
+        val freshCtx = resolveLocalizedContext(context)
+        localizedContextState.value = freshCtx
+        controller?.updateLocalizedContext(freshCtx)
 
         // Clear previous crop cache & temporary gallery crop at start of a new capture so a
         // browser/share target handed a URI during the previous session can still finish reading it.
@@ -103,8 +126,8 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
 
         if (blockedOnLockscreen) {
             controller?.setBlocked(
-                title = context.getString(R.string.assist_lockscreen_title),
-                message = context.getString(R.string.assist_lockscreen_message),
+                title = freshCtx.getString(R.string.assist_lockscreen_title),
+                message = freshCtx.getString(R.string.assist_lockscreen_message),
             )
             return
         }
@@ -136,9 +159,10 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
         }
 
         if (screenshot == null) {
+            val locCtx = localizedContextState.value
             controller?.setBlocked(
-                title = context.getString(R.string.assist_screen_protected_title),
-                message = context.getString(R.string.assist_screen_protected_message),
+                title = locCtx.getString(R.string.assist_screen_protected_title),
+                message = locCtx.getString(R.string.assist_screen_protected_message),
             )
             return
         }
@@ -153,9 +177,10 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
         }
 
         if (softwareBitmap == null) {
+            val locCtx = localizedContextState.value
             controller?.setBlocked(
-                title = context.getString(R.string.assist_screenshot_error_title),
-                message = context.getString(R.string.assist_screenshot_error_message),
+                title = locCtx.getString(R.string.assist_screenshot_error_title),
+                message = locCtx.getString(R.string.assist_screenshot_error_message),
             )
             return
         }
@@ -193,11 +218,23 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
     }
 
     private fun showScreenshotSettingDisabled() {
+        val locCtx = localizedContextState.value
         controller?.setBlocked(
-            title = context.getString(R.string.assist_screenshot_disabled_title),
-            message = context.getString(R.string.assist_screenshot_disabled_message),
+            title = locCtx.getString(R.string.assist_screenshot_disabled_title),
+            message = locCtx.getString(R.string.assist_screenshot_disabled_message),
             showAssistantSettingsAction = true,
         )
+    }
+
+    private fun resolveLocalizedContext(base: Context): Context {
+        val appLocales = base.getSystemService(LocaleManager::class.java)?.applicationLocales
+        val config = Configuration(base.resources.configuration)
+        if (appLocales != null && !appLocales.isEmpty) {
+            config.setLocales(appLocales)
+        } else {
+            config.setLocales(Resources.getSystem().configuration.locales)
+        }
+        return base.createConfigurationContext(config)
     }
 
     private fun releaseBitmap() {

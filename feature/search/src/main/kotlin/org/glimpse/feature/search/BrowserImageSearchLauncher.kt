@@ -1,10 +1,13 @@
 package org.glimpse.feature.search
 
+import android.app.LocaleManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.os.Environment
 import android.provider.MediaStore
@@ -40,11 +43,12 @@ class BrowserImageSearchLauncher(
         browserPackage: String,
         saveToGallery: Boolean,
     ): Result<Unit> = runCatching {
+        val locCtx = localizedContext()
         val url = provider.searchPageUrl.trim()
         require(
             url.startsWith("https://", ignoreCase = true) ||
                 url.startsWith("http://", ignoreCase = true),
-        ) { context.getString(R.string.search_image_url_invalid) }
+        ) { locCtx.getString(R.string.search_image_url_invalid) }
 
         val contentUri = imageShareLauncher.writeCropToCacheUri(bitmap, rect)
 
@@ -69,18 +73,29 @@ class BrowserImageSearchLauncher(
         browserLauncher.openUrl(url, browserPackage).getOrThrow()
 
         val providerName = if (provider.id == BrowserImageSearchProvider.CUSTOM_ID) {
-            context.getString(R.string.search_custom_provider)
+            locCtx.getString(R.string.search_custom_provider)
         } else {
             provider.name
         }
         val message = if (savedToGallery) {
-            context.getString(R.string.search_crop_ready_upload, providerName)
+            locCtx.getString(R.string.search_crop_ready_upload, providerName)
         } else {
-            context.getString(R.string.search_crop_copied_paste, providerName)
+            locCtx.getString(R.string.search_crop_copied_paste, providerName)
         }
         withContext(Dispatchers.Main) {
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun localizedContext(): Context {
+        val appLocales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
+        val config = Configuration(context.resources.configuration)
+        if (appLocales != null && !appLocales.isEmpty) {
+            config.setLocales(appLocales)
+        } else {
+            config.setLocales(Resources.getSystem().configuration.locales)
+        }
+        return context.createConfigurationContext(config)
     }
 
     override fun clearTemporaryGalleryCrop() {

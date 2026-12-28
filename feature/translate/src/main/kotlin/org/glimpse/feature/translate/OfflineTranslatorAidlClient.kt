@@ -37,7 +37,7 @@ class OfflineTranslatorAidlClient(
                         request = request,
                         providerName = info.displayName,
                         timeoutMs = requestTimeoutMs,
-                        context = context,
+                        context = context.withAppLocale(),
                     )
                 }
             }
@@ -56,7 +56,7 @@ class OfflineTranslatorAidlClient(
                             request = request,
                             providerName = info.displayName,
                             timeoutMs = requestTimeoutMs,
-                            context = context,
+                            context = context.withAppLocale(),
                         )
                     }
                 }
@@ -85,7 +85,7 @@ class OfflineTranslatorAidlClient(
                             safeUnbind()
                             if (cont.isActive) {
                                 cont.resumeWithException(
-                                    IllegalStateException(context.getString(R.string.translate_error_null_binder)),
+                                    IllegalStateException(context.withAppLocale().getString(R.string.translate_error_null_binder)),
                                 )
                             }
                             return
@@ -100,7 +100,7 @@ class OfflineTranslatorAidlClient(
                     override fun onServiceDisconnected(name: ComponentName?) {
                         if (cont.isActive) {
                             cont.resumeWithException(
-                                IllegalStateException(context.getString(R.string.translate_error_disconnected)),
+                                IllegalStateException(context.withAppLocale().getString(R.string.translate_error_disconnected)),
                             )
                         }
                     }
@@ -109,7 +109,7 @@ class OfflineTranslatorAidlClient(
                         safeUnbind()
                         if (cont.isActive) {
                             cont.resumeWithException(
-                                IllegalStateException(context.getString(R.string.translate_error_binding_died)),
+                                IllegalStateException(context.withAppLocale().getString(R.string.translate_error_binding_died)),
                             )
                         }
                     }
@@ -118,7 +118,7 @@ class OfflineTranslatorAidlClient(
                         safeUnbind()
                         if (cont.isActive) {
                             cont.resumeWithException(
-                                IllegalStateException(context.getString(R.string.translate_error_null_binding)),
+                                IllegalStateException(context.withAppLocale().getString(R.string.translate_error_null_binding)),
                             )
                         }
                     }
@@ -132,7 +132,7 @@ class OfflineTranslatorAidlClient(
                     if (cont.isActive) {
                         cont.resumeWithException(
                             IllegalStateException(
-                                context.getString(
+                                context.withAppLocale().getString(
                                     R.string.translate_error_bind_failed,
                                     componentName.flattenToShortString(),
                                 ),
