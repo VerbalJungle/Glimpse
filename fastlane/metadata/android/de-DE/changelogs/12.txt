@@ -1,4 +1,4 @@
-Erstveröffentlichung (0.1.0):
+Erstveröffentlichung (v1.0.1):
 - On-Device-OCR via ncnn mit gebündeltem PP-OCR-Tiny-Modell
 - Offline QR- und Barcode-Erkennung via zxing-cpp
 - Modulare AIDL-Übersetzung (Offline-Translator-Integration)
