@@ -10,17 +10,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.glimpse.core.model.AssistBoundsCandidate
 import org.glimpse.core.model.BarcodeKind
+import org.glimpse.core.model.BoxCorner
 import org.glimpse.core.model.BrowserImageSearchProvider
 import org.glimpse.core.model.DetectedBarcode
 import org.glimpse.core.model.GlimpseSettings
 import org.glimpse.core.model.NormalizedPoint
+import org.glimpse.core.model.NormalizedRect
 import org.glimpse.core.model.OcrResult
+import org.glimpse.core.model.RegionBoxEngine
 import org.glimpse.core.model.SelectionHandleAnchors
 import org.glimpse.core.model.SelectionRegion
 import org.glimpse.core.model.TextCursor
@@ -105,6 +110,9 @@ class GlimpseOverlayController(
     private var localizedContext: Context = context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var analysisJob: Job? = null
+    private var feedbackJob: Job? = null
+    private var tapDetectJob: Job? = null
+    private var assistCandidates: List<AssistBoundsCandidate> = emptyList()
     private var dragAnchorCursor: TextCursor? = null
 
     private val _state = MutableStateFlow(
@@ -139,9 +147,18 @@ class GlimpseOverlayController(
             ?.info?.supportsDirectResult == true
     }.getOrDefault(false)
 
+    fun setAssistCandidates(candidates: List<AssistBoundsCandidate>) {
+        assistCandidates = candidates
+    }
+
     fun setWaitingForCapture() {
         analysisJob?.cancel()
         analysisJob = null
+        feedbackJob?.cancel()
+        feedbackJob = null
+        tapDetectJob?.cancel()
+        tapDetectJob = null
+        assistCandidates = emptyList()
         dragAnchorCursor = null
         val settings = settingsProvider()
         _state.value = GlimpseOverlayState(
@@ -186,6 +203,11 @@ class GlimpseOverlayController(
     fun resetForHide() {
         analysisJob?.cancel()
         analysisJob = null
+        feedbackJob?.cancel()
+        feedbackJob = null
+        tapDetectJob?.cancel()
+        tapDetectJob = null
+        assistCandidates = emptyList()
         dragAnchorCursor = null
         val settings = settingsProvider()
         _state.value = GlimpseOverlayState(
@@ -245,6 +267,8 @@ class GlimpseOverlayController(
 
     fun updateSelectionPath(points: List<NormalizedPoint>) {
         if (points.size < 2) return
+        tapDetectJob?.cancel()
+        tapDetectJob = null
         dragAnchorCursor = null
         val region = SelectionRegion.fromPath(points)
         val blocks = _state.value.ocrResult?.blocks.orEmpty()
@@ -263,7 +287,68 @@ class GlimpseOverlayController(
         }
     }
 
+    private fun applyRegionBox(rect: NormalizedRect) {
+        val region = SelectionRegion.fromRect(rect)
+        val blocks = _state.value.ocrResult?.blocks.orEmpty()
+        val span = TextSelectionEngine.spanForRegion(blocks, region)
+        _state.update {
+            it.copy(
+                selection = region,
+                textSelection = span,
+                textHighlights = span?.let { s -> TextSelectionEngine.computeHighlights(blocks, s) }.orEmpty(),
+                handleAnchors = span?.let { s -> TextSelectionEngine.computeHandleAnchors(blocks, s) },
+                selectedText = span?.let { s -> TextSelectionEngine.extractText(blocks, s) }.orEmpty(),
+                subSelectedText = null,
+                translationState = TranslationUiState.Idle,
+                uploadState = UploadUiState.Idle,
+            )
+        }
+    }
+
+    fun moveSelectionBox(deltaX: Float, deltaY: Float) {
+        val current = _state.value.selection ?: return
+        tapDetectJob?.cancel()
+        tapDetectJob = null
+        dragAnchorCursor = null
+        applyRegionBox(RegionBoxEngine.move(current.boundingBox, deltaX, deltaY))
+    }
+
+    fun resizeSelectionCorner(corner: BoxCorner, target: NormalizedPoint) {
+        val current = _state.value.selection ?: return
+        tapDetectJob?.cancel()
+        tapDetectJob = null
+        dragAnchorCursor = null
+        applyRegionBox(RegionBoxEngine.resizeCorner(current.boundingBox, corner, target))
+    }
+
+    fun selectRegionAtTap(point: NormalizedPoint) {
+        tapDetectJob?.cancel()
+        tapDetectJob = null
+        dragAnchorCursor = null
+
+        val assistMatch = RegionBoxEngine.pickBestAssistCandidate(assistCandidates, point)
+        if (assistMatch != null) {
+            applyRegionBox(assistMatch)
+            return
+        }
+
+        val snapshotBitmap = _state.value.bitmap ?: return
+        tapDetectJob = scope.launch {
+            val detected = BitmapTapRegionDetector.detect(snapshotBitmap, point) ?: return@launch
+            val latest = _state.value
+            if (latest.bitmap === snapshotBitmap &&
+                latest.selection == null &&
+                latest.textSelection == null &&
+                latest.selectedText.isBlank()
+            ) {
+                applyRegionBox(detected)
+            }
+        }
+    }
+
     fun clearSelection() {
+        tapDetectJob?.cancel()
+        tapDetectJob = null
         dragAnchorCursor = null
         _state.update {
             it.copy(
@@ -280,6 +365,8 @@ class GlimpseOverlayController(
     }
 
     fun selectBlock(blockIndex: Int) {
+        tapDetectJob?.cancel()
+        tapDetectJob = null
         dragAnchorCursor = null
         val blocks = _state.value.ocrResult?.blocks.orEmpty()
         val span = TextSelectionEngine.spanForBlock(blocks, blockIndex) ?: return
@@ -297,6 +384,8 @@ class GlimpseOverlayController(
     }
 
     fun selectWordAt(blockIndex: Int, normalizedX: Float) {
+        tapDetectJob?.cancel()
+        tapDetectJob = null
         dragAnchorCursor = null
         val blocks = _state.value.ocrResult?.blocks.orEmpty()
         val span = TextSelectionEngine.spanForWordAt(blocks, blockIndex, normalizedX) ?: return
@@ -384,11 +473,22 @@ class GlimpseOverlayController(
         }
     }
 
+    private fun showFeedback(message: String) {
+        feedbackJob?.cancel()
+        _state.update { it.copy(feedbackMessage = message) }
+        feedbackJob = scope.launch {
+            delay(2500L)
+            _state.update { current ->
+                if (current.feedbackMessage == message) current.copy(feedbackMessage = null) else current
+            }
+        }
+    }
+
     fun copyText(text: String) {
         if (text.isBlank()) return
         val clipboard = localizedContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Glimpse", text))
-        _state.update { it.copy(feedbackMessage = localizedContext.getString(R.string.overlay_copied_to_clipboard)) }
+        showFeedback(localizedContext.getString(R.string.overlay_copied_to_clipboard))
     }
 
     fun searchSelectedText() {
@@ -399,11 +499,20 @@ class GlimpseOverlayController(
         browserLauncher.search(template, query, settings.selectedBrowserPackage)
             .onSuccess { onDismiss() }
             .onFailure { err ->
-                _state.update {
-                    it.copy(
-                        feedbackMessage = err.message ?: localizedContext.getString(R.string.overlay_search_open_failed),
-                    )
-                }
+                showFeedback(err.message ?: localizedContext.getString(R.string.overlay_search_open_failed))
+            }
+    }
+
+    fun shareSelectedText() {
+        val text = _state.value.activeText.trim()
+        if (text.isEmpty()) return
+        imageShareLauncher.shareText(
+            text = text,
+            chooserTitle = localizedContext.getString(R.string.overlay_share_text_title),
+        )
+            .onSuccess { onDismiss() }
+            .onFailure { err ->
+                showFeedback(err.message ?: localizedContext.getString(R.string.overlay_share_failed))
             }
     }
 
@@ -461,19 +570,15 @@ class GlimpseOverlayController(
 
         val blocks = current.ocrResult?.blocks.orEmpty().filter { it.text.isNotBlank() }
         if (blocks.isEmpty()) {
-            _state.update { it.copy(feedbackMessage = localizedContext.getString(R.string.overlay_no_text_to_translate)) }
+            showFeedback(localizedContext.getString(R.string.overlay_no_text_to_translate))
             return
         }
 
         val settings = settingsProvider()
         val provider = translationManager.resolveProvider(settings.preferredTranslationProviderId)
         if (provider == null || !provider.info.supportsDirectResult) {
-            _state.update {
-                it.copy(
-                    hasInlineTranslator = false,
-                    feedbackMessage = localizedContext.getString(R.string.overlay_no_inline_translator),
-                )
-            }
+            _state.update { it.copy(hasInlineTranslator = false) }
+            showFeedback(localizedContext.getString(R.string.overlay_no_inline_translator))
             return
         }
 
@@ -506,12 +611,8 @@ class GlimpseOverlayController(
             }
 
             if (translatedMap.isEmpty()) {
-                _state.update {
-                    it.copy(
-                        isTranslatingScreen = false,
-                        feedbackMessage = firstError ?: localizedContext.getString(R.string.overlay_screen_translation_failed),
-                    )
-                }
+                _state.update { it.copy(isTranslatingScreen = false) }
+                showFeedback(firstError ?: localizedContext.getString(R.string.overlay_screen_translation_failed))
             } else {
                 _state.update {
                     it.copy(
@@ -540,12 +641,22 @@ class GlimpseOverlayController(
             ).onSuccess {
                 onDismiss()
             }.onFailure { err ->
-                _state.update {
-                    it.copy(
-                        feedbackMessage = err.message ?: localizedContext.getString(R.string.overlay_image_search_open_failed),
-                    )
-                }
+                showFeedback(err.message ?: localizedContext.getString(R.string.overlay_image_search_open_failed))
             }
+        }
+    }
+
+    fun saveSelectedCrop() {
+        val bitmap = _state.value.bitmap ?: return
+        val rect = _state.value.selection?.boundingBox
+        scope.launch {
+            imageShareLauncher.saveCropToGallery(bitmap, rect)
+                .onSuccess {
+                    showFeedback(localizedContext.getString(R.string.overlay_saved_to_gallery))
+                }
+                .onFailure { err ->
+                    showFeedback(err.message ?: localizedContext.getString(R.string.overlay_save_failed))
+                }
         }
     }
 
@@ -554,10 +665,9 @@ class GlimpseOverlayController(
         val rect = _state.value.selection?.boundingBox
         scope.launch {
             imageShareLauncher.shareCrop(bitmap, rect, localizedContext.getString(R.string.overlay_action_share_crop))
+                .onSuccess { onDismiss() }
                 .onFailure { err ->
-                    _state.update {
-                        it.copy(feedbackMessage = err.message ?: localizedContext.getString(R.string.overlay_share_failed))
-                    }
+                    showFeedback(err.message ?: localizedContext.getString(R.string.overlay_share_failed))
                 }
         }
     }
@@ -618,9 +728,7 @@ class GlimpseOverlayController(
             browserLauncher.openUrl(barcode.rawValue, settingsProvider().selectedBrowserPackage)
                 .onSuccess { onDismiss() }
                 .onFailure { err ->
-                    _state.update {
-                        it.copy(feedbackMessage = err.message ?: localizedContext.getString(R.string.overlay_url_open_failed))
-                    }
+                    showFeedback(err.message ?: localizedContext.getString(R.string.overlay_url_open_failed))
                 }
         } else {
             copyText(barcode.rawValue)
@@ -628,6 +736,8 @@ class GlimpseOverlayController(
     }
 
     fun consumeFeedback() {
+        feedbackJob?.cancel()
+        feedbackJob = null
         _state.update { it.copy(feedbackMessage = null) }
     }
 
@@ -646,8 +756,12 @@ class GlimpseOverlayController(
     fun destroy() {
         analysisJob?.cancel()
         analysisJob = null
+        feedbackJob?.cancel()
+        feedbackJob = null
+        tapDetectJob?.cancel()
+        tapDetectJob = null
+        assistCandidates = emptyList()
         dragAnchorCursor = null
         scope.cancel()
-        imageShareLauncher.clearSharedCropCache()
     }
 }

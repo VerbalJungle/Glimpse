@@ -1,5 +1,14 @@
 package org.glimpse.feature.overlay
 
+import android.view.WindowInsets as PlatformWindowInsets
+import android.view.WindowManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -7,24 +16,32 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -33,6 +50,7 @@ import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.QrCode2
@@ -50,6 +68,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -80,9 +99,14 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
@@ -90,6 +114,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import org.glimpse.core.model.BarcodeKind
+import org.glimpse.core.model.BoxCorner
 import org.glimpse.core.model.NormalizedPoint
 import org.glimpse.core.model.OcrStatus
 import kotlin.math.roundToInt
@@ -102,7 +127,6 @@ private val OverlayTextSecondary = Color(0xFFC8C8D4)
 private val OverlayAccentContainer = Color(0xFF263B59)
 private val OverlayErrorText = Color(0xFFFFB4AB)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GlimpseOverlayScreen(
     controller: GlimpseOverlayController,
@@ -111,6 +135,38 @@ fun GlimpseOverlayScreen(
     val state by controller.state.collectAsState()
     val dragPoints = remember { mutableStateListOf<NormalizedPoint>() }
     val primaryColor = MaterialTheme.colorScheme.primary
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val view = LocalView.current
+    val context = LocalContext.current
+    val composeTopInsetPx = WindowInsets.statusBars.union(WindowInsets.displayCutout).getTop(density)
+    val composeBottomInsetPx = WindowInsets.navigationBars.getBottom(density)
+    val systemTopInsetPx = runCatching {
+        val typeMask = PlatformWindowInsets.Type.statusBars() or PlatformWindowInsets.Type.displayCutout()
+        val rootTop = view.rootWindowInsets?.getInsetsIgnoringVisibility(typeMask)?.top ?: 0
+        val wmTop = context.getSystemService(WindowManager::class.java)
+            ?.currentWindowMetrics
+            ?.windowInsets
+            ?.getInsetsIgnoringVisibility(typeMask)
+            ?.top ?: 0
+        maxOf(rootTop, wmTop)
+    }.getOrDefault(0)
+    val systemBottomInsetPx = runCatching {
+        val typeMask = PlatformWindowInsets.Type.navigationBars()
+        val rootBottom = view.rootWindowInsets?.getInsetsIgnoringVisibility(typeMask)?.bottom ?: 0
+        val wmBottom = context.getSystemService(WindowManager::class.java)
+            ?.currentWindowMetrics
+            ?.windowInsets
+            ?.getInsetsIgnoringVisibility(typeMask)
+            ?.bottom ?: 0
+        maxOf(rootBottom, wmBottom)
+    }.getOrDefault(0)
+    val topSafePadding = with(density) { maxOf(composeTopInsetPx, systemTopInsetPx).toDp() }
+    val bottomSafePadding = with(density) { maxOf(composeBottomInsetPx, systemBottomInsetPx).toDp() }
+    val hasAnySelection by rememberUpdatedState(
+        state.selection != null || state.textSelection != null || state.selectedText.isNotBlank(),
+    )
+    val currentSelection by rememberUpdatedState(state.selection)
 
     Box(
         modifier = modifier
@@ -163,30 +219,68 @@ fun GlimpseOverlayScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { offset ->
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                val h = size.height.toFloat().coerceAtLeast(1f)
+                                val tapPt = NormalizedPoint(
+                                    x = (offset.x / w).coerceIn(0f, 1f),
+                                    y = (offset.y / h).coerceIn(0f, 1f),
+                                )
+                                if (hasAnySelection) {
+                                    val box = currentSelection?.boundingBox
+                                    if (box == null || !box.contains(tapPt)) {
+                                        controller.clearSelection()
+                                    }
+                                } else {
+                                    controller.selectRegionAtTap(tapPt)
+                                }
+                            },
+                        )
+                    }
+                    .pointerInput(Unit) {
+                        var isMovingBox = false
                         detectDragGestures(
                             onDragStart = { offset ->
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                val h = size.height.toFloat().coerceAtLeast(1f)
                                 val pt = NormalizedPoint(
-                                    x = (offset.x / size.width.toFloat()).coerceIn(0f, 1f),
-                                    y = (offset.y / size.height.toFloat()).coerceIn(0f, 1f),
+                                    x = (offset.x / w).coerceIn(0f, 1f),
+                                    y = (offset.y / h).coerceIn(0f, 1f),
                                 )
-                                dragPoints.clear()
-                                dragPoints.add(pt)
+                                val activeBox = currentSelection?.boundingBox
+                                if (activeBox != null && !activeBox.isEmpty && activeBox.contains(pt)) {
+                                    isMovingBox = true
+                                    dragPoints.clear()
+                                } else {
+                                    isMovingBox = false
+                                    dragPoints.clear()
+                                    dragPoints.add(pt)
+                                }
                             },
-                            onDrag = { change, _ ->
+                            onDrag = { change, dragAmount ->
                                 change.consume()
-                                val pt = NormalizedPoint(
-                                    x = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f),
-                                    y = (change.position.y / size.height.toFloat()).coerceIn(0f, 1f),
-                                )
-                                dragPoints.add(pt)
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                val h = size.height.toFloat().coerceAtLeast(1f)
+                                if (isMovingBox) {
+                                    controller.moveSelectionBox(dragAmount.x / w, dragAmount.y / h)
+                                } else {
+                                    val pt = NormalizedPoint(
+                                        x = (change.position.x / w).coerceIn(0f, 1f),
+                                        y = (change.position.y / h).coerceIn(0f, 1f),
+                                    )
+                                    dragPoints.add(pt)
+                                }
                             },
                             onDragEnd = {
-                                if (dragPoints.size >= 3) {
+                                if (!isMovingBox && dragPoints.size >= 3) {
                                     controller.updateSelectionPath(dragPoints.toList())
                                 }
+                                isMovingBox = false
                                 dragPoints.clear()
                             },
                             onDragCancel = {
+                                isMovingBox = false
                                 dragPoints.clear()
                             },
                         )
@@ -226,11 +320,46 @@ fun GlimpseOverlayScreen(
                             blendMode = BlendMode.Clear,
                         )
                         drawRoundRect(
-                            color = primaryColor,
+                            color = Color.White.copy(alpha = 0.72f),
                             topLeft = rect.topLeft,
                             size = rect.size,
                             cornerRadius = CornerRadius(24f, 24f),
-                            style = Stroke(width = 6f),
+                            style = Stroke(width = 3f),
+                        )
+
+                        val armLen = minOf(56f, rect.width * 0.35f, rect.height * 0.35f).coerceAtLeast(18f)
+                        val rCorner = 22f.coerceAtMost(armLen * 0.55f)
+                        val bracketPath = Path().apply {
+                            // Top-left
+                            moveTo(rect.left, rect.top + armLen)
+                            lineTo(rect.left, rect.top + rCorner)
+                            quadraticTo(rect.left, rect.top, rect.left + rCorner, rect.top)
+                            lineTo(rect.left + armLen, rect.top)
+                            // Top-right
+                            moveTo(rect.right - armLen, rect.top)
+                            lineTo(rect.right - rCorner, rect.top)
+                            quadraticTo(rect.right, rect.top, rect.right, rect.top + rCorner)
+                            lineTo(rect.right, rect.top + armLen)
+                            // Bottom-right
+                            moveTo(rect.right, rect.bottom - armLen)
+                            lineTo(rect.right, rect.bottom - rCorner)
+                            quadraticTo(rect.right, rect.bottom, rect.right - rCorner, rect.bottom)
+                            lineTo(rect.right - armLen, rect.bottom)
+                            // Bottom-left
+                            moveTo(rect.left + armLen, rect.bottom)
+                            lineTo(rect.left + rCorner, rect.bottom)
+                            quadraticTo(rect.left, rect.bottom, rect.left, rect.bottom - rCorner)
+                            lineTo(rect.left, rect.bottom - armLen)
+                        }
+                        drawPath(
+                            path = bracketPath,
+                            color = Color.Black.copy(alpha = 0.38f),
+                            style = Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
+                        drawPath(
+                            path = bracketPath,
+                            color = Color.White,
+                            style = Stroke(width = 8.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                         )
                     } else {
                         drawRect(color = Color.Black.copy(alpha = 0.14f))
@@ -309,6 +438,7 @@ fun GlimpseOverlayScreen(
                                     detectTapGestures(
                                         onTap = { controller.selectBlock(index) },
                                         onLongPress = { offset ->
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             val normX = block.bounds.left +
                                                 (offset.x / size.width.toFloat().coerceAtLeast(1f)) * block.bounds.width
                                             controller.selectWordAt(index, normX)
@@ -351,8 +481,49 @@ fun GlimpseOverlayScreen(
                     }
                 }
 
-                // Draggable teardrop selection handles
-                if (!showTranslations && handleAnchors != null) {
+                // Draggable 4-corner resize handles for active region box
+                val activeRegionBox = state.selection?.boundingBox
+                if (activeRegionBox != null && !activeRegionBox.isEmpty) {
+                    BoxCornerHandle(
+                        corner = BoxCorner.TOP_LEFT,
+                        cornerX = activeRegionBox.left,
+                        cornerY = activeRegionBox.top,
+                        containerWidthPx = widthPx,
+                        containerHeightPx = heightPx,
+                        onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                        onDragUpdate = { pt -> controller.resizeSelectionCorner(BoxCorner.TOP_LEFT, pt) },
+                    )
+                    BoxCornerHandle(
+                        corner = BoxCorner.TOP_RIGHT,
+                        cornerX = activeRegionBox.right,
+                        cornerY = activeRegionBox.top,
+                        containerWidthPx = widthPx,
+                        containerHeightPx = heightPx,
+                        onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                        onDragUpdate = { pt -> controller.resizeSelectionCorner(BoxCorner.TOP_RIGHT, pt) },
+                    )
+                    BoxCornerHandle(
+                        corner = BoxCorner.BOTTOM_LEFT,
+                        cornerX = activeRegionBox.left,
+                        cornerY = activeRegionBox.bottom,
+                        containerWidthPx = widthPx,
+                        containerHeightPx = heightPx,
+                        onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                        onDragUpdate = { pt -> controller.resizeSelectionCorner(BoxCorner.BOTTOM_LEFT, pt) },
+                    )
+                    BoxCornerHandle(
+                        corner = BoxCorner.BOTTOM_RIGHT,
+                        cornerX = activeRegionBox.right,
+                        cornerY = activeRegionBox.bottom,
+                        containerWidthPx = widthPx,
+                        containerHeightPx = heightPx,
+                        onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                        onDragUpdate = { pt -> controller.resizeSelectionCorner(BoxCorner.BOTTOM_RIGHT, pt) },
+                    )
+                }
+
+                // Draggable teardrop selection handles (hidden while a region box is active)
+                if (!showTranslations && state.selection == null && handleAnchors != null) {
                     SelectionTeardropHandle(
                         isStart = true,
                         anchorX = handleAnchors.start.x,
@@ -361,7 +532,10 @@ fun GlimpseOverlayScreen(
                         containerWidthPx = widthPx,
                         containerHeightPx = heightPx,
                         color = primaryColor,
-                        onDragStart = { controller.beginHandleDrag(isStartHandle = true) },
+                        onDragStart = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            controller.beginHandleDrag(isStartHandle = true)
+                        },
                         onDragUpdate = controller::updateHandleDrag,
                         onDragEnd = controller::endHandleDrag,
                     )
@@ -373,7 +547,10 @@ fun GlimpseOverlayScreen(
                         containerWidthPx = widthPx,
                         containerHeightPx = heightPx,
                         color = primaryColor,
-                        onDragStart = { controller.beginHandleDrag(isStartHandle = false) },
+                        onDragStart = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            controller.beginHandleDrag(isStartHandle = false)
+                        },
                         onDragUpdate = controller::updateHandleDrag,
                         onDragEnd = controller::endHandleDrag,
                     )
@@ -429,8 +606,8 @@ fun GlimpseOverlayScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(start = 16.dp, end = 16.dp, top = topSafePadding + 12.dp, bottom = 12.dp)
                 .align(Alignment.TopCenter),
         ) {
             FilledTonalIconButton(
@@ -451,41 +628,81 @@ fun GlimpseOverlayScreen(
                 onClick = controller::openSettings,
             )
 
-            FilledTonalIconButton(
-                onClick = controller::toggleAllTextBoxes,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = OverlaySurfaceOpaque,
-                    contentColor = OverlayTextPrimary,
-                ),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.TextFields,
-                    contentDescription = stringResource(R.string.overlay_toggle_text_highlights),
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.hasInlineTranslator && !state.ocrResult?.blocks.isNullOrEmpty()) {
+                    val isTranslatedActive = state.showTranslatedOverlay && state.translatedBlocks.isNotEmpty()
+                    val translateLabel = stringResource(
+                        when {
+                            state.isTranslatingScreen -> R.string.overlay_action_translating_screen
+                            isTranslatedActive -> R.string.overlay_action_show_original
+                            else -> R.string.overlay_action_translate_screen
+                        },
+                    )
+                    FilledTonalIconButton(
+                        onClick = controller::translateScreen,
+                        enabled = !state.isTranslatingScreen,
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (isTranslatedActive) OverlayAccentContainer else OverlaySurfaceOpaque,
+                            contentColor = OverlayTextPrimary,
+                            disabledContainerColor = OverlaySurfaceOpaque,
+                            disabledContentColor = OverlayTextSecondary,
+                        ),
+                        modifier = if (isTranslatedActive) {
+                            Modifier.border(1.dp, primaryColor.copy(alpha = 0.7f), CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    ) {
+                        if (state.isTranslatingScreen) {
+                            CircularProgressIndicator(
+                                color = OverlayTextPrimary,
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Translate,
+                                contentDescription = translateLabel,
+                            )
+                        }
+                    }
+                }
+                FilledTonalIconButton(
+                    onClick = controller::toggleAllTextBoxes,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = if (state.showAllTextBoxes) OverlayAccentContainer else OverlaySurfaceOpaque,
+                        contentColor = OverlayTextPrimary,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.TextFields,
+                        contentDescription = stringResource(R.string.overlay_toggle_text_highlights),
+                    )
+                }
             }
         }
 
-        // Bottom contextual action sheet
-        val chipColors = AssistChipDefaults.assistChipColors(
-            containerColor = OverlaySurfaceElevated,
-            labelColor = OverlayTextPrimary,
-            leadingIconContentColor = OverlayTextPrimary,
-        )
+        // Bottom floating contextual toolbar & active previews
+        val isRegionSelected = state.selection != null
+        val isTextSelected = !isRegionSelected && state.activeText.isNotBlank()
+        val hasSelection = isRegionSelected || isTextSelected
 
         Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(16.dp),
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomSafePadding + 14.dp),
         ) {
             state.feedbackMessage?.let { msg ->
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CircleShape,
                     color = OverlaySurfaceElevated,
                     contentColor = OverlayTextPrimary,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
                         .padding(bottom = 8.dp)
                         .clickable { controller.consumeFeedback() },
                 ) {
@@ -498,276 +715,413 @@ fun GlimpseOverlayScreen(
                 }
             }
 
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = OverlaySurfaceOpaque,
+            if (state.translationState !is TranslationUiState.Idle || state.uploadState !is UploadUiState.Idle) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = OverlaySurfaceOpaque,
                     contentColor = OverlayTextPrimary,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    if (state.selectedText.isNotBlank()) {
-                        var textFieldValue by remember(state.selectedText) {
-                            mutableStateOf(TextFieldValue(state.selectedText))
-                        }
-                        val selectionColors = remember(primaryColor) {
-                            TextSelectionColors(
-                                handleColor = primaryColor,
-                                backgroundColor = primaryColor.copy(alpha = 0.4f),
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = OverlaySurfaceElevated,
-                            contentColor = OverlayTextPrimary,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
-                                BasicTextField(
-                                    value = textFieldValue,
-                                    onValueChange = { updated ->
-                                        textFieldValue = updated
-                                        val sel = updated.selection
-                                        val sub = if (!sel.collapsed) {
-                                            val start = sel.min.coerceIn(0, updated.text.length)
-                                            val end = sel.max.coerceIn(start, updated.text.length)
-                                            updated.text.substring(start, end)
-                                        } else {
-                                            null
-                                        }
-                                        controller.updateSubSelection(sub)
-                                    },
-                                    readOnly = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(12.dp),
+                    ) {
+                        when (val ts = state.translationState) {
+                            TranslationUiState.Idle -> Unit
+                            TranslationUiState.Loading -> {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(
                                         color = OverlayTextPrimary,
-                                    ),
-                                    cursorBrush = SolidColor(primaryColor),
-                                    maxLines = 6,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                    } else {
-                        Text(
-                            text = stringResource(R.string.overlay_hint_circle_or_tap),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OverlayTextSecondary,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
-
-                    when (val ts = state.translationState) {
-                        TranslationUiState.Idle -> Unit
-                        TranslationUiState.Loading -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            ) {
-                                CircularProgressIndicator(
-                                    color = OverlayTextPrimary,
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.overlay_translating),
-                                    color = OverlayTextPrimary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                        is TranslationUiState.Success -> {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = OverlayAccentContainer,
-                                contentColor = OverlayTextPrimary,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(10.dp),
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = ts.result.translatedText,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = OverlayTextPrimary,
-                                        )
-                                        Text(
-                                            text = ts.result.providerName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = OverlayTextSecondary,
-                                        )
-                                    }
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                    )
                                     Spacer(Modifier.width(8.dp))
-                                    FilledTonalIconButton(
-                                        onClick = { controller.copyText(ts.result.translatedText) },
-                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                            containerColor = OverlaySurfaceOpaque,
-                                            contentColor = OverlayTextPrimary,
-                                        ),
+                                    Text(
+                                        text = stringResource(R.string.overlay_translating),
+                                        color = OverlayTextPrimary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                            is TranslationUiState.Success -> {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = OverlayAccentContainer,
+                                    contentColor = OverlayTextPrimary,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(10.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.ContentCopy,
-                                            contentDescription = stringResource(R.string.overlay_copy_translation),
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(max = 180.dp)
+                                                .verticalScroll(rememberScrollState()),
+                                        ) {
+                                            Text(
+                                                text = ts.result.translatedText,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = OverlayTextPrimary,
+                                            )
+                                            Text(
+                                                text = ts.result.providerName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = OverlayTextSecondary,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        FilledTonalIconButton(
+                                            onClick = { controller.copyText(ts.result.translatedText) },
+                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                                containerColor = OverlaySurfaceOpaque,
+                                                contentColor = OverlayTextPrimary,
+                                            ),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.ContentCopy,
+                                                contentDescription = stringResource(R.string.overlay_copy_translation),
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                        is TranslationUiState.Error -> {
-                            Text(
-                                text = ts.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = OverlayErrorText,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                        }
-                    }
-
-                    when (val us = state.uploadState) {
-                        UploadUiState.Idle -> Unit
-                        UploadUiState.Uploading -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            ) {
-                                CircularProgressIndicator(
-                                    color = OverlayTextPrimary,
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                                Spacer(Modifier.width(8.dp))
+                            is TranslationUiState.Error -> {
                                 Text(
-                                    text = stringResource(R.string.overlay_uploading_image),
-                                    color = OverlayTextPrimary,
+                                    text = ts.message,
                                     style = MaterialTheme.typography.bodySmall,
+                                    color = OverlayErrorText,
                                 )
                             }
                         }
-                        is UploadUiState.Error -> {
-                            Text(
-                                text = us.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = OverlayErrorText,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
+
+                        when (val us = state.uploadState) {
+                            UploadUiState.Idle -> Unit
+                            UploadUiState.Uploading -> {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(
+                                        color = OverlayTextPrimary,
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.overlay_uploading_image),
+                                        color = OverlayTextPrimary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                            is UploadUiState.Error -> {
+                                Text(
+                                    text = us.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = OverlayErrorText,
+                                )
+                            }
                         }
                     }
+                }
+            }
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (state.activeText.isNotBlank()) {
-                            AssistChip(
-                                onClick = { controller.copyText(state.activeText) },
-                                label = { Text(stringResource(R.string.overlay_action_copy)) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp))
-                                },
-                                colors = chipColors,
-                            )
-                            AssistChip(
-                                onClick = controller::translateSelectedText,
-                                label = { Text(stringResource(R.string.overlay_action_translate)) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Translate, null, Modifier.size(18.dp))
-                                },
-                                colors = chipColors,
-                            )
-                            AssistChip(
-                                onClick = controller::searchSelectedText,
-                                label = { Text(stringResource(R.string.overlay_action_search_browser)) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Search, null, Modifier.size(18.dp))
-                                },
-                                colors = chipColors,
-                            )
-                        }
-                        if (state.hasInlineTranslator && !state.ocrResult?.blocks.isNullOrEmpty()) {
-                            AssistChip(
-                                onClick = controller::translateScreen,
-                                enabled = !state.isTranslatingScreen,
-                                label = {
-                                    Text(
-                                        stringResource(
-                                            when {
-                                                state.isTranslatingScreen -> R.string.overlay_action_translating_screen
-                                                state.showTranslatedOverlay && state.translatedBlocks.isNotEmpty() -> R.string.overlay_action_show_original
-                                                else -> R.string.overlay_action_translate_screen
-                                            },
-                                        ),
-                                    )
-                                },
-                                leadingIcon = {
-                                    if (state.isTranslatingScreen) {
-                                        CircularProgressIndicator(
-                                            color = OverlayTextPrimary,
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                        )
+            if (state.selectedText.isNotBlank()) {
+                var textFieldValue by remember(state.selectedText) {
+                    mutableStateOf(TextFieldValue(state.selectedText))
+                }
+                val selectionColors = remember(primaryColor) {
+                    TextSelectionColors(
+                        handleColor = primaryColor,
+                        backgroundColor = primaryColor.copy(alpha = 0.4f),
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = OverlaySurfaceOpaque.copy(alpha = 0.96f),
+                    contentColor = OverlayTextPrimary,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                ) {
+                    CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 220.dp)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            BasicTextField(
+                                value = textFieldValue,
+                                onValueChange = { updated ->
+                                    textFieldValue = updated
+                                    val sel = updated.selection
+                                    val sub = if (!sel.collapsed) {
+                                        val start = sel.min.coerceIn(0, updated.text.length)
+                                        val end = sel.max.coerceIn(start, updated.text.length)
+                                        updated.text.substring(start, end)
                                     } else {
-                                        Icon(Icons.Default.Translate, null, Modifier.size(18.dp))
+                                        null
                                     }
+                                    controller.updateSubSelection(sub)
                                 },
-                                colors = chipColors,
-                            )
-                        }
-                        if (state.browserImageSearchEnabled) {
-                            AssistChip(
-                                onClick = controller::searchSelectedImageInBrowser,
-                                label = {
-                                    Text(
-                                        stringResource(
-                                            R.string.overlay_action_image_search,
-                                            state.browserImageSearchProviderName,
-                                        ),
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Default.ImageSearch, null, Modifier.size(18.dp))
-                                },
-                                colors = chipColors,
-                            )
-                        }
-                        AssistChip(
-                            onClick = controller::shareSelectedCrop,
-                            label = { Text(stringResource(R.string.overlay_action_share_crop)) },
-                            leadingIcon = {
-                                Icon(Icons.Default.Share, null, Modifier.size(18.dp))
-                            },
-                            colors = chipColors,
-                        )
-                        if (state.imageUploadAvailable) {
-                            AssistChip(
-                                onClick = controller::uploadSelectedCrop,
-                                label = { Text(stringResource(R.string.overlay_action_image_upload)) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Upload, null, Modifier.size(18.dp))
-                                },
-                                colors = chipColors,
-                            )
-                        }
-                        if (state.selection != null || state.textSelection != null || state.selectedText.isNotBlank()) {
-                            AssistChip(
-                                onClick = controller::clearSelection,
-                                label = { Text(stringResource(R.string.overlay_action_clear_selection)) },
-                                colors = chipColors,
+                                readOnly = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = OverlayTextPrimary,
+                                ),
+                                cursorBrush = SolidColor(primaryColor),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                             )
                         }
                     }
                 }
             }
+
+            AnimatedContent(
+                targetState = hasSelection,
+                transitionSpec = {
+                    (fadeIn() + scaleIn(initialScale = 0.94f)) togetherWith
+                        (fadeOut() + scaleOut(targetScale = 0.94f))
+                },
+                label = "overlayBottomBar",
+            ) { showToolbar ->
+                if (!showToolbar) {
+                    Surface(
+                        shape = CircleShape,
+                        color = OverlaySurfaceOpaque.copy(alpha = 0.92f),
+                        contentColor = OverlayTextSecondary,
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.overlay_hint_circle_or_tap),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OverlayTextSecondary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+                } else {
+                    FloatingActionToolbar(
+                        isRegionSelected = isRegionSelected,
+                        hasText = state.activeText.isNotBlank(),
+                        browserImageSearchEnabled = state.browserImageSearchEnabled,
+                        imageUploadAvailable = state.imageUploadAvailable,
+                        onCopy = { controller.copyText(state.activeText) },
+                        onSearch = controller::searchSelectedText,
+                        onTranslate = controller::translateSelectedText,
+                        onImageSearch = controller::searchSelectedImageInBrowser,
+                        onUpload = controller::uploadSelectedCrop,
+                        onSave = controller::saveSelectedCrop,
+                        onShare = if (isRegionSelected) {
+                            controller::shareSelectedCrop
+                        } else {
+                            controller::shareSelectedText
+                        },
+                        onClear = controller::clearSelection,
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun FloatingActionToolbar(
+    isRegionSelected: Boolean,
+    hasText: Boolean,
+    browserImageSearchEnabled: Boolean,
+    imageUploadAvailable: Boolean,
+    onCopy: () -> Unit,
+    onSearch: () -> Unit,
+    onTranslate: () -> Unit,
+    onImageSearch: () -> Unit,
+    onUpload: () -> Unit,
+    onSave: () -> Unit,
+    onShare: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = OverlaySurfaceOpaque,
+        contentColor = OverlayTextPrimary,
+        shadowElevation = 10.dp,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        ) {
+            if (!isRegionSelected) {
+                FloatingToolbarAction(
+                    icon = Icons.Default.ContentCopy,
+                    label = stringResource(R.string.overlay_action_copy),
+                    onClick = onCopy,
+                )
+                FloatingToolbarAction(
+                    icon = Icons.Default.Search,
+                    label = stringResource(R.string.overlay_action_search),
+                    onClick = onSearch,
+                )
+                FloatingToolbarAction(
+                    icon = Icons.Default.Translate,
+                    label = stringResource(R.string.overlay_action_translate),
+                    onClick = onTranslate,
+                )
+                FloatingToolbarAction(
+                    icon = Icons.Default.Share,
+                    label = stringResource(R.string.overlay_action_share),
+                    onClick = onShare,
+                )
+            } else {
+                if (hasText) {
+                    FloatingToolbarAction(
+                        icon = Icons.Default.ContentCopy,
+                        label = stringResource(R.string.overlay_action_copy),
+                        onClick = onCopy,
+                    )
+                }
+                if (browserImageSearchEnabled) {
+                    FloatingToolbarAction(
+                        icon = Icons.Default.ImageSearch,
+                        label = stringResource(R.string.overlay_action_image_search_short),
+                        onClick = onImageSearch,
+                    )
+                }
+                if (imageUploadAvailable) {
+                    FloatingToolbarAction(
+                        icon = Icons.Default.Upload,
+                        label = stringResource(R.string.overlay_action_upload_short),
+                        onClick = onUpload,
+                    )
+                }
+                FloatingToolbarAction(
+                    icon = Icons.Default.Download,
+                    label = stringResource(R.string.overlay_action_save),
+                    onClick = onSave,
+                )
+                FloatingToolbarAction(
+                    icon = Icons.Default.Share,
+                    label = stringResource(R.string.overlay_action_share),
+                    onClick = onShare,
+                )
+            }
+
+            Spacer(Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(26.dp)
+                    .background(Color.White.copy(alpha = 0.16f)),
+            )
+            IconButton(
+                onClick = onClear,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.overlay_action_clear_selection),
+                    tint = OverlayTextSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingToolbarAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .widthIn(min = 56.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = OverlayTextPrimary,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = OverlayTextPrimary,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun BoxCornerHandle(
+    corner: BoxCorner,
+    cornerX: Float,
+    cornerY: Float,
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    onDragStart: () -> Unit,
+    onDragUpdate: (NormalizedPoint) -> Unit,
+) {
+    val density = LocalDensity.current
+    val touchSizeDp = 44.dp
+    val halfTouchPx = with(density) { (touchSizeDp / 2).toPx() }
+    val boxLeftPx = (cornerX * containerWidthPx - halfTouchPx).roundToInt()
+    val boxTopPx = (cornerY * containerHeightPx - halfTouchPx).roundToInt()
+
+    val currentCornerX by rememberUpdatedState(cornerX)
+    val currentCornerY by rememberUpdatedState(cornerY)
+    val currentWidthPx by rememberUpdatedState(containerWidthPx)
+    val currentHeightPx by rememberUpdatedState(containerHeightPx)
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDragUpdate by rememberUpdatedState(onDragUpdate)
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset(boxLeftPx, boxTopPx) }
+            .size(touchSizeDp)
+            .pointerInput(corner) {
+                var dragX = 0f
+                var dragY = 0f
+                detectDragGestures(
+                    onDragStart = {
+                        dragX = currentCornerX * currentWidthPx
+                        dragY = currentCornerY * currentHeightPx
+                        currentOnDragStart()
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        dragX += dragAmount.x
+                        dragY += dragAmount.y
+                        val w = currentWidthPx.coerceAtLeast(1f)
+                        val h = currentHeightPx.coerceAtLeast(1f)
+                        currentOnDragUpdate(
+                            NormalizedPoint(
+                                x = (dragX / w).coerceIn(0f, 1f),
+                                y = (dragY / h).coerceIn(0f, 1f),
+                            ),
+                        )
+                    },
+                )
+            },
+    )
 }
 
 @Composable

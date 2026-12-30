@@ -45,6 +45,8 @@ class GlimpseShareActivity : ComponentActivity() {
             return
         }
 
+        GlimpseRuntimeRegistry.require().imageShareLauncher.clearSharedCropCache()
+
         val decoded = decodeSampledBitmap(imageUri, MAX_DIMENSION_PX)
         if (decoded == null) {
             controller.setBlocked(getString(R.string.share_image_load_failed))

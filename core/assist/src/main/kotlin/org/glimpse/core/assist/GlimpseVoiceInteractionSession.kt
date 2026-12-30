@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import org.glimpse.feature.overlay.GlimpseOverlayController
 import org.glimpse.feature.overlay.GlimpseOverlayScreen
@@ -90,11 +91,16 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
         super.onShow(args, showFlags)
         window?.window?.let { win ->
             WindowCompat.setDecorFitsSystemWindows(win, false)
+            win.attributes = win.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
             win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             win.setLayout(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
             )
+            ViewCompat.requestApplyInsets(win.decorView)
         }
 
         // Refresh localized Context before resetting state so dynamic LocaleManager changes apply immediately.
@@ -135,6 +141,29 @@ class GlimpseVoiceInteractionSession(context: Context) : VoiceInteractionSession
         if (blockedBySystemSetting) {
             showScreenshotSettingDisabled()
         }
+    }
+
+    override fun onHandleAssist(state: AssistState) {
+        super.onHandleAssist(state)
+        if (blockedOnLockscreen || blockedBySystemSetting) return
+
+        val (width, height) = currentBitmap?.takeIf { !it.isRecycled }?.let { it.width to it.height }
+            ?: runCatching {
+                val bounds = window?.window?.windowManager?.currentWindowMetrics?.bounds
+                if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+                    bounds.width() to bounds.height()
+                } else {
+                    null
+                }
+            }.getOrNull()
+            ?: (context.resources.displayMetrics.widthPixels to context.resources.displayMetrics.heightPixels)
+
+        val candidates = runCatching {
+            AssistBoundsExtractor.extract(state.assistStructure, width, height)
+        }.getOrDefault(emptyList())
+
+        Log.d(TAG, "onHandleAssist candidates=${candidates.size} display=${width}x$height")
+        controller?.setAssistCandidates(candidates)
     }
 
     override fun onHandleScreenshot(screenshot: Bitmap?) {

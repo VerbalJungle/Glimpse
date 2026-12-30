@@ -46,5 +46,8 @@ data class SelectionRegion(
             val box = NormalizedRect.fromPoints(path).expanded(padding)
             return SelectionRegion(freeformPath = path, boundingBox = box)
         }
+
+        fun fromRect(rect: NormalizedRect): SelectionRegion =
+            SelectionRegion(freeformPath = emptyList(), boundingBox = rect.clamp())
     }
 }
