@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -44,7 +47,34 @@ class AidlTranslationClient(
                 }
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             requests.map { Result.failure(t) }
+        }
+    }
+
+    override suspend fun translateBatchStreaming(
+        requests: List<TranslationRequest>,
+        onItemTranslated: suspend (index: Int, result: Result<TranslationResult>) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        if (requests.isEmpty()) return@withContext
+        try {
+            withBoundService { service ->
+                requests.forEachIndexed { index, request ->
+                    currentCoroutineContext().ensureActive()
+                    val result = try {
+                        Result.success(translateSingle(service, request))
+                    } catch (t: Throwable) {
+                        if (t is CancellationException) throw t
+                        Result.failure(t)
+                    }
+                    onItemTranslated(index, result)
+                }
+            }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            requests.indices.forEach { index ->
+                onItemTranslated(index, Result.failure(t))
+            }
         }
     }
 

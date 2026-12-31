@@ -10,4 +10,13 @@ interface TranslationProvider {
 
     suspend fun translateBatch(requests: List<TranslationRequest>): List<Result<TranslationResult>> =
         requests.map { translate(it) }
+
+    suspend fun translateBatchStreaming(
+        requests: List<TranslationRequest>,
+        onItemTranslated: suspend (index: Int, result: Result<TranslationResult>) -> Unit,
+    ) {
+        translateBatch(requests).forEachIndexed { index, result ->
+            onItemTranslated(index, result)
+        }
+    }
 }

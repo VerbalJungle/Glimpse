@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.glimpse.core.model.AssistBoundsCandidate
 import org.glimpse.core.model.BarcodeKind
 import org.glimpse.core.model.BoxCorner
@@ -25,6 +26,7 @@ import org.glimpse.core.model.GlimpseSettings
 import org.glimpse.core.model.NormalizedPoint
 import org.glimpse.core.model.NormalizedRect
 import org.glimpse.core.model.OcrResult
+import org.glimpse.core.model.ParagraphGrouper
 import org.glimpse.core.model.RegionBoxEngine
 import org.glimpse.core.model.SelectionHandleAnchors
 import org.glimpse.core.model.SelectionRegion
@@ -63,6 +65,18 @@ sealed interface UploadUiState {
     data class Error(val message: String) : UploadUiState
 }
 
+data class TranslatedOverlayBlock(
+    val id: String,
+    val originalText: String,
+    val translatedText: String,
+    val bounds: NormalizedRect,
+    val lineCount: Int,
+    val averageLineHeight: Float,
+    val backgroundColorArgb: Int,
+    val textColorArgb: Int,
+    val borderColorArgb: Int,
+)
+
 data class GlimpseOverlayState(
     val bitmap: Bitmap? = null,
     val isWaitingForCapture: Boolean = false,
@@ -78,8 +92,10 @@ data class GlimpseOverlayState(
     val selectedText: String = "",
     val subSelectedText: String? = null,
     val translationState: TranslationUiState = TranslationUiState.Idle,
-    val translatedBlocks: Map<String, String> = emptyMap(),
+    val translatedOverlayBlocks: List<TranslatedOverlayBlock> = emptyList(),
     val isTranslatingScreen: Boolean = false,
+    val translatedProgressDone: Int = 0,
+    val translatedProgressTotal: Int = 0,
     val showTranslatedOverlay: Boolean = false,
     val hasInlineTranslator: Boolean = false,
     val uploadState: UploadUiState = UploadUiState.Idle,
@@ -115,6 +131,8 @@ class GlimpseOverlayController(
     private var analysisJob: Job? = null
     private var feedbackJob: Job? = null
     private var tapDetectJob: Job? = null
+    private var screenTranslateJob: Job? = null
+    private var translatedScopeRect: NormalizedRect? = null
     private var assistCandidates: List<AssistBoundsCandidate> = emptyList()
     private var dragAnchorCursor: TextCursor? = null
 
@@ -147,8 +165,7 @@ class GlimpseOverlayController(
     }
 
     private fun checkInlineTranslatorAvailable(): Boolean = runCatching {
-        translationManager.resolveProvider(settingsProvider().preferredTranslationProviderId)
-            ?.info?.supportsDirectResult == true
+        translationManager.resolveInlineProvider(settingsProvider().preferredTranslationProviderId) != null
     }.getOrDefault(false)
 
     fun setAssistCandidates(candidates: List<AssistBoundsCandidate>) {
@@ -162,6 +179,9 @@ class GlimpseOverlayController(
         feedbackJob = null
         tapDetectJob?.cancel()
         tapDetectJob = null
+        screenTranslateJob?.cancel()
+        screenTranslateJob = null
+        translatedScopeRect = null
         assistCandidates = emptyList()
         dragAnchorCursor = null
         val settings = settingsProvider()
@@ -212,6 +232,9 @@ class GlimpseOverlayController(
         feedbackJob = null
         tapDetectJob?.cancel()
         tapDetectJob = null
+        screenTranslateJob?.cancel()
+        screenTranslateJob = null
+        translatedScopeRect = null
         assistCandidates = emptyList()
         dragAnchorCursor = null
         val settings = settingsProvider()
@@ -226,6 +249,9 @@ class GlimpseOverlayController(
 
     fun startWithBitmap(bitmap: Bitmap) {
         analysisJob?.cancel()
+        screenTranslateJob?.cancel()
+        screenTranslateJob = null
+        translatedScopeRect = null
         val settings = settingsProvider()
         _state.value = GlimpseOverlayState(
             bitmap = bitmap,
@@ -476,7 +502,7 @@ class GlimpseOverlayController(
 
     fun toggleTranslatedOverlay() {
         _state.update {
-            if (it.translatedBlocks.isEmpty()) it else it.copy(showTranslatedOverlay = !it.showTranslatedOverlay)
+            if (it.translatedOverlayBlocks.isEmpty()) it else it.copy(showTranslatedOverlay = !it.showTranslatedOverlay)
         }
     }
 
@@ -607,66 +633,113 @@ class GlimpseOverlayController(
 
     fun translateScreen() {
         val current = _state.value
-        if (current.isTranslatingScreen) return
+        if (current.isTranslatingScreen) {
+            screenTranslateJob?.cancel()
+            screenTranslateJob = null
+            _state.update { it.copy(isTranslatingScreen = false) }
+            return
+        }
 
-        if (current.translatedBlocks.isNotEmpty()) {
+        val scopeRect = current.selection?.boundingBox
+        if (current.translatedOverlayBlocks.isNotEmpty() && translatedScopeRect == scopeRect) {
             toggleTranslatedOverlay()
             return
         }
 
-        val blocks = current.ocrResult?.blocks.orEmpty().filter { it.text.isNotBlank() }
-        if (blocks.isEmpty()) {
+        val allBlocks = current.ocrResult?.blocks.orEmpty().filter { it.text.isNotBlank() }
+        val candidateBlocks = if (scopeRect != null) {
+            allBlocks.filter { it.bounds.intersects(scopeRect) }
+        } else {
+            allBlocks
+        }
+        val paragraphs = ParagraphGrouper.group(candidateBlocks, filterTranslatable = true)
+            .ifEmpty { ParagraphGrouper.group(candidateBlocks, filterTranslatable = false) }
+        if (paragraphs.isEmpty()) {
             showFeedback(localizedContext.getString(R.string.overlay_no_text_to_translate))
             return
         }
 
         val settings = settingsProvider()
-        val provider = translationManager.resolveProvider(settings.preferredTranslationProviderId)
-        if (provider == null || !provider.info.supportsDirectResult) {
+        val provider = translationManager.resolveInlineProvider(settings.preferredTranslationProviderId)
+        if (provider == null) {
             _state.update { it.copy(hasInlineTranslator = false) }
             showFeedback(localizedContext.getString(R.string.overlay_no_inline_translator))
             return
         }
 
-        _state.update { it.copy(isTranslatingScreen = true) }
-        scope.launch {
-            val requests = blocks.map { block ->
+        val bitmapSnapshot = current.bitmap
+        translatedScopeRect = scopeRect
+        _state.update {
+            it.copy(
+                isTranslatingScreen = true,
+                showTranslatedOverlay = true,
+                translatedOverlayBlocks = emptyList(),
+                translatedProgressDone = 0,
+                translatedProgressTotal = paragraphs.size,
+            )
+        }
+
+        screenTranslateJob = scope.launch {
+            val palettes = withContext(Dispatchers.Default) {
+                paragraphs.map { para ->
+                    BitmapColorSampler.sampleParagraphPalette(bitmapSnapshot, para.bounds)
+                }
+            }
+            val requests = paragraphs.map { para ->
                 TranslationRequest(
-                    text = block.text,
+                    text = para.originalText,
                     sourceLang = "auto",
                     targetLang = settings.targetLanguageCode,
                 )
             }
-            val results = provider.translateBatch(requests)
-            val translatedMap = LinkedHashMap<String, String>()
             var firstError: String? = null
+            var receivedAny = false
 
-            blocks.forEachIndexed { index, block ->
-                val result = results.getOrNull(index)
-                if (result != null) {
-                    result.onSuccess { tr ->
-                        if (tr.translatedText.isNotBlank()) {
-                            translatedMap[block.id] = tr.translatedText
-                        }
-                    }.onFailure { err ->
-                        if (firstError == null) {
-                            firstError = err.message
-                        }
+            provider.translateBatchStreaming(requests) { index, result ->
+                val para = paragraphs[index]
+                val palette = palettes[index]
+                var overlayBlock: TranslatedOverlayBlock? = null
+                result.onSuccess { tr ->
+                    if (tr.translatedText.isNotBlank()) {
+                        receivedAny = true
+                        overlayBlock = TranslatedOverlayBlock(
+                            id = para.id,
+                            originalText = para.originalText,
+                            translatedText = tr.translatedText,
+                            bounds = para.bounds,
+                            lineCount = para.lineCount,
+                            averageLineHeight = para.averageLineHeight,
+                            backgroundColorArgb = palette.backgroundColorArgb,
+                            textColorArgb = palette.textColorArgb,
+                            borderColorArgb = palette.borderColorArgb,
+                        )
                     }
+                }.onFailure { err ->
+                    if (firstError == null) {
+                        firstError = err.message
+                    }
+                }
+
+                _state.update { stateNow ->
+                    stateNow.copy(
+                        translatedOverlayBlocks = overlayBlock?.let { stateNow.translatedOverlayBlocks + it }
+                            ?: stateNow.translatedOverlayBlocks,
+                        translatedProgressDone = stateNow.translatedProgressDone + 1,
+                    )
                 }
             }
 
-            if (translatedMap.isEmpty()) {
-                _state.update { it.copy(isTranslatingScreen = false) }
-                showFeedback(firstError ?: localizedContext.getString(R.string.overlay_screen_translation_failed))
-            } else {
+            if (!receivedAny) {
+                translatedScopeRect = null
                 _state.update {
                     it.copy(
                         isTranslatingScreen = false,
-                        translatedBlocks = translatedMap,
-                        showTranslatedOverlay = true,
+                        showTranslatedOverlay = false,
                     )
                 }
+                showFeedback(firstError ?: localizedContext.getString(R.string.overlay_screen_translation_failed))
+            } else {
+                _state.update { it.copy(isTranslatingScreen = false) }
             }
         }
     }
@@ -806,6 +879,9 @@ class GlimpseOverlayController(
         feedbackJob = null
         tapDetectJob?.cancel()
         tapDetectJob = null
+        screenTranslateJob?.cancel()
+        screenTranslateJob = null
+        translatedScopeRect = null
         assistCandidates = emptyList()
         dragAnchorCursor = null
         scope.cancel()

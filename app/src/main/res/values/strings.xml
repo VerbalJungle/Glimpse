@@ -35,6 +35,7 @@
     <!-- Translation -->
     <string name="section_translation">Translation</string>
     <string name="translation_inline_active">Inline translation active</string>
+    <string name="translation_inline_unavailable">Inline translation requires an AIDL service</string>
     <string name="translation_no_service">No service found</string>
     <string name="label_target_language">Target language</string>
     <string name="target_language_app_default">App default</string>
@@ -73,4 +74,5 @@
     <!-- Language -->
     <string name="section_language">Language</string>
     <string name="language_system_default">System default</string>
+    <string name="version_footer">Version %1$s (%2$d)</string>
 </resources>

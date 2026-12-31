@@ -124,6 +124,17 @@ class TranslationDiscoveryManager(private val context: Context) {
         return createClient(selected)
     }
 
+    fun resolveInlineProvider(preferredId: String): TranslationProvider? {
+        val inlineProviders = discoverProviders().filter { it.supportsDirectResult }
+        val selected = inlineProviders.firstOrNull { it.id == preferredId }
+            ?: inlineProviders.firstOrNull { it.isAidl && it.packageName == OfflineTranslatorAidlClient.PACKAGE_NAME }
+            ?: inlineProviders.firstOrNull { it.isAidl }
+            ?: inlineProviders.firstOrNull()
+            ?: return null
+
+        return createClient(selected)
+    }
+
     fun createClient(info: TranslationProviderInfo): TranslationProvider? {
         return when {
             info.id.startsWith(PREFIX_DAVIDV_AIDL) -> {

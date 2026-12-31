@@ -17,6 +17,9 @@
     <string name="overlay_ai_chooser_title">KI fragen</string>
     <string name="overlay_ai_open_failed">KI-App konnte nicht geöffnet werden</string>
     <string name="overlay_action_translating_screen">Übersetze Bildschirm…</string>
+    <string name="overlay_translating_progress">Übersetze %1$d/%2$d…</string>
+    <string name="overlay_translated_banner">Übersetzt</string>
+    <string name="overlay_original_button">Original</string>
     <string name="overlay_action_show_original">Original anzeigen</string>
     <string name="overlay_action_translate_screen">Bildschirm übersetzen</string>
     <string name="overlay_action_image_search">Bildsuche (%1$s)</string>

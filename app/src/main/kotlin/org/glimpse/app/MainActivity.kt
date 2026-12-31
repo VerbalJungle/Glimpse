@@ -1,6 +1,7 @@
 package org.glimpse.app
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -471,6 +473,12 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                } else {
+                    Text(
+                        text = stringResource(R.string.translation_inline_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 if (translationProviders.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
@@ -696,6 +704,27 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                     }
                 }
             }
+
+            val (installedVersionName, installedVersionCode) = remember(context) {
+                runCatching {
+                    val info = context.packageManager.getPackageInfo(
+                        context.packageName,
+                        PackageManager.PackageInfoFlags.of(0L),
+                    )
+                    (info.versionName ?: BuildConfig.VERSION_NAME) to info.longVersionCode
+                }.getOrElse {
+                    BuildConfig.VERSION_NAME to BuildConfig.VERSION_CODE.toLong()
+                }
+            }
+            Text(
+                text = stringResource(R.string.version_footer, installedVersionName, installedVersionCode),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            )
 
             Spacer(Modifier.height(24.dp))
         }

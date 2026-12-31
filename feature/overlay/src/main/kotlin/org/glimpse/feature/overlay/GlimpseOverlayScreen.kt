@@ -110,10 +110,15 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.glimpse.core.model.BarcodeKind
 import org.glimpse.core.model.BoxCorner
 import org.glimpse.core.model.NormalizedPoint
@@ -383,43 +388,21 @@ fun GlimpseOverlayScreen(
 
                 // Recognized OCR text block highlights / in-place translated overlays
                 val blocks = state.ocrResult?.blocks.orEmpty()
-                val showTranslations = state.showTranslatedOverlay && state.translatedBlocks.isNotEmpty()
+                val showTranslations = state.showTranslatedOverlay && state.translatedOverlayBlocks.isNotEmpty()
                 if (showTranslations) {
-                    for (block in blocks) {
-                        val translated = state.translatedBlocks[block.id] ?: continue
-                        val xPx = (block.bounds.left * widthPx).roundToInt()
-                        val yPx = (block.bounds.top * heightPx).roundToInt()
-                        val wDp = with(density) { (block.bounds.width * widthPx).toDp() }
-                        val hDp = with(density) { (block.bounds.height * heightPx).toDp() }
-
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = OverlaySurfaceOpaque,
-                            contentColor = OverlayTextPrimary,
-                            shadowElevation = 2.dp,
-                            modifier = Modifier
-                                .offset { IntOffset(xPx, yPx) }
-                                .widthIn(min = wDp.coerceAtLeast(24.dp), max = (wDp * 1.4f).coerceAtLeast(180.dp))
-                                .border(1.dp, primaryColor.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                                .clickable {
-                                    controller.selectTextBlock(translated)
-                                },
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.CenterStart,
-                                modifier = Modifier
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                                    .height(hDp.coerceAtLeast(18.dp)),
-                            ) {
-                                Text(
-                                    text = translated,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OverlayTextPrimary,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                    val textMeasurer = rememberTextMeasurer()
+                    for (tBlock in state.translatedOverlayBlocks) {
+                        TranslatedParagraphOverlay(
+                            block = tBlock,
+                            containerWidthPx = widthPx,
+                            containerHeightPx = heightPx,
+                            textMeasurer = textMeasurer,
+                            onTap = { controller.selectTextBlock(tBlock.translatedText) },
+                            onLongPress = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                controller.copyText(tBlock.translatedText)
+                            },
+                        )
                     }
                 } else if (state.showAllTextBoxes) {
                     blocks.forEachIndexed { index, block ->
@@ -627,11 +610,14 @@ fun GlimpseOverlayScreen(
                 blockCount = state.ocrResult?.blocks?.size ?: 0,
                 inferenceTimeMs = state.ocrResult?.inferenceTimeMs ?: 0L,
                 onClick = controller::openSettings,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(horizontal = 8.dp),
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.hasInlineTranslator && !state.ocrResult?.blocks.isNullOrEmpty()) {
-                    val isTranslatedActive = state.showTranslatedOverlay && state.translatedBlocks.isNotEmpty()
+                    val isTranslatedActive = state.showTranslatedOverlay && state.translatedOverlayBlocks.isNotEmpty()
                     val translateLabel = stringResource(
                         when {
                             state.isTranslatingScreen -> R.string.overlay_action_translating_screen
@@ -641,12 +627,9 @@ fun GlimpseOverlayScreen(
                     )
                     FilledTonalIconButton(
                         onClick = controller::translateScreen,
-                        enabled = !state.isTranslatingScreen,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = if (isTranslatedActive) OverlayAccentContainer else OverlaySurfaceOpaque,
                             contentColor = OverlayTextPrimary,
-                            disabledContainerColor = OverlaySurfaceOpaque,
-                            disabledContentColor = OverlayTextSecondary,
                         ),
                         modifier = if (isTranslatedActive) {
                             Modifier.border(1.dp, primaryColor.copy(alpha = 0.7f), CircleShape)
@@ -895,30 +878,157 @@ fun GlimpseOverlayScreen(
                 label = "overlayBottomBar",
             ) { showToolbar ->
                 if (!showToolbar) {
-                    Surface(
-                        shape = CircleShape,
-                        color = OverlaySurfaceOpaque.copy(alpha = 0.92f),
-                        contentColor = OverlayTextSecondary,
-                        shadowElevation = 6.dp,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.overlay_hint_circle_or_tap),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = OverlayTextSecondary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
+                    if (state.isTranslatingScreen && state.translatedProgressTotal > 0) {
+                        Surface(
+                            shape = CircleShape,
+                            color = OverlaySurfaceOpaque.copy(alpha = 0.94f),
+                            contentColor = OverlayTextPrimary,
+                            shadowElevation = 6.dp,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                            modifier = Modifier.clickable(onClick = controller::translateScreen),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    color = OverlayTextPrimary,
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(
+                                        R.string.overlay_translating_progress,
+                                        state.translatedProgressDone,
+                                        state.translatedProgressTotal,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = OverlayTextPrimary,
+                                )
+                            }
+                        }
+                    } else if (state.showTranslatedOverlay && state.translatedOverlayBlocks.isNotEmpty()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = OverlaySurfaceOpaque.copy(alpha = 0.94f),
+                            contentColor = OverlayTextPrimary,
+                            shadowElevation = 6.dp,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Translate,
+                                    contentDescription = null,
+                                    tint = primaryColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.overlay_translated_banner),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = OverlayTextPrimary,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Surface(
+                                    shape = CircleShape,
+                                    color = OverlayAccentContainer,
+                                    contentColor = OverlayTextPrimary,
+                                    modifier = Modifier.clickable(onClick = controller::toggleTranslatedOverlay),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.overlay_original_button),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = OverlayTextPrimary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    } else if (state.hasInlineTranslator && !state.ocrResult?.blocks.isNullOrEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = OverlaySurfaceOpaque.copy(alpha = 0.92f),
+                                contentColor = OverlayTextSecondary,
+                                shadowElevation = 6.dp,
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                                modifier = Modifier.weight(1f, fill = false),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.overlay_hint_circle_or_tap),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = OverlayTextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = OverlayAccentContainer,
+                                contentColor = OverlayTextPrimary,
+                                shadowElevation = 6.dp,
+                                border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                                modifier = Modifier.clickable(onClick = controller::translateScreen),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Translate,
+                                        contentDescription = null,
+                                        tint = OverlayTextPrimary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.overlay_action_translate),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = OverlayTextPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = CircleShape,
+                            color = OverlaySurfaceOpaque.copy(alpha = 0.92f),
+                            contentColor = OverlayTextSecondary,
+                            shadowElevation = 6.dp,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.overlay_hint_circle_or_tap),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = OverlayTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
                     }
                 } else {
                     FloatingActionToolbar(
                         isRegionSelected = isRegionSelected,
                         hasText = state.activeText.isNotBlank(),
+                        hasInlineTranslator = state.hasInlineTranslator,
                         browserImageSearchEnabled = state.browserImageSearchEnabled,
                         imageUploadAvailable = state.imageUploadAvailable,
                         aiAssistantEnabled = state.aiAssistantEnabled,
                         onCopy = { controller.copyText(state.activeText) },
                         onSearch = controller::searchSelectedText,
                         onTranslate = controller::translateSelectedText,
+                        onTranslateRegion = controller::translateScreen,
                         onImageSearch = controller::searchSelectedImageInBrowser,
                         onUpload = controller::uploadSelectedCrop,
                         onAskAi = if (isRegionSelected) {
@@ -944,12 +1054,14 @@ fun GlimpseOverlayScreen(
 private fun FloatingActionToolbar(
     isRegionSelected: Boolean,
     hasText: Boolean,
+    hasInlineTranslator: Boolean,
     browserImageSearchEnabled: Boolean,
     imageUploadAvailable: Boolean,
     aiAssistantEnabled: Boolean,
     onCopy: () -> Unit,
     onSearch: () -> Unit,
     onTranslate: () -> Unit,
+    onTranslateRegion: () -> Unit,
     onImageSearch: () -> Unit,
     onUpload: () -> Unit,
     onAskAi: () -> Unit,
@@ -1005,6 +1117,13 @@ private fun FloatingActionToolbar(
                         label = stringResource(R.string.overlay_action_copy),
                         onClick = onCopy,
                     )
+                    if (hasInlineTranslator) {
+                        FloatingToolbarAction(
+                            icon = Icons.Default.Translate,
+                            label = stringResource(R.string.overlay_action_translate),
+                            onClick = onTranslateRegion,
+                        )
+                    }
                 }
                 if (browserImageSearchEnabled) {
                     FloatingToolbarAction(
@@ -1090,6 +1209,121 @@ private fun FloatingToolbarAction(
             maxLines = 1,
             softWrap = false,
         )
+    }
+}
+
+@Composable
+private fun TranslatedParagraphOverlay(
+    block: TranslatedOverlayBlock,
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    textMeasurer: TextMeasurer,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val padPx = with(density) { 2.dp.toPx() }
+    val innerPadHPx = with(density) { 4.dp.toPx() }
+    val extraHeightPx = with(density) { 14.dp.toPx() }
+
+    val minMarginPx = padPx
+    val xPx = (block.bounds.left * containerWidthPx - padPx).coerceAtLeast(minMarginPx)
+    val yPx = (block.bounds.top * containerHeightPx - padPx).coerceAtLeast(minMarginPx)
+    val maxRightPx = (containerWidthPx - minMarginPx).coerceAtLeast(xPx + 1f)
+    val maxBottomPx = (containerHeightPx - minMarginPx).coerceAtLeast(yPx + 1f)
+
+    val boxWidthPx = (block.bounds.width * containerWidthPx + padPx * 2f)
+        .coerceAtLeast(with(density) { 24.dp.toPx() })
+        .coerceAtMost(maxRightPx - xPx)
+    val boxHeightPx = (block.bounds.height * containerHeightPx + padPx * 2f)
+        .coerceAtLeast(with(density) { 18.dp.toPx() })
+        .coerceAtMost(maxBottomPx - yPx)
+
+    val maxAllowedHeightPx = maxOf(boxHeightPx * 1.25f, boxHeightPx + extraHeightPx)
+        .coerceAtMost(maxBottomPx - yPx)
+        .coerceAtLeast(1f)
+
+    val baseFontSizeSp = with(density) { (block.averageLineHeight * containerHeightPx * 0.78f).toSp() }
+        .value
+        .coerceIn(10f, 28f)
+
+    val fittedFontSizeSp = remember(
+        block.translatedText,
+        boxWidthPx,
+        maxAllowedHeightPx,
+        baseFontSizeSp,
+    ) {
+        val availWidth = (boxWidthPx - innerPadHPx * 2f).roundToInt().coerceAtLeast(1)
+        val availHeight = maxAllowedHeightPx.roundToInt().coerceAtLeast(1)
+        val minSp = 9f
+        var chosen = minSp
+        var low = minSp
+        var high = baseFontSizeSp
+        if (baseFontSizeSp <= minSp) {
+            minSp
+        } else {
+            val constraints = Constraints(maxWidth = availWidth, maxHeight = availHeight)
+            val maxTest = textMeasurer.measure(
+                text = block.translatedText,
+                style = TextStyle(fontSize = baseFontSizeSp.sp, lineHeight = (baseFontSizeSp * 1.18f).sp),
+                constraints = constraints,
+                softWrap = true,
+            )
+            if (!maxTest.didOverflowHeight && !maxTest.didOverflowWidth) {
+                baseFontSizeSp
+            } else {
+                repeat(5) {
+                    val mid = (low + high) / 2f
+                    val res = textMeasurer.measure(
+                        text = block.translatedText,
+                        style = TextStyle(fontSize = mid.sp, lineHeight = (mid * 1.18f).sp),
+                        constraints = constraints,
+                        softWrap = true,
+                    )
+                    if (!res.didOverflowHeight && !res.didOverflowWidth) {
+                        chosen = mid
+                        low = mid
+                    } else {
+                        high = mid
+                    }
+                }
+                chosen
+            }
+        }
+    }
+
+    val boxWidthDp = with(density) { boxWidthPx.toDp() }
+    val boxMinHeightDp = with(density) { boxHeightPx.toDp() }
+    val boxMaxHeightDp = with(density) { maxAllowedHeightPx.toDp() }
+
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = Color(block.backgroundColorArgb),
+        contentColor = Color(block.textColorArgb),
+        border = BorderStroke(0.75.dp, Color(block.borderColorArgb)),
+        modifier = Modifier
+            .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
+            .width(boxWidthDp)
+            .heightIn(min = boxMinHeightDp, max = boxMaxHeightDp)
+            .pointerInput(block.id, block.translatedText) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onLongPress = { onLongPress() },
+                )
+            },
+    ) {
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+        ) {
+            Text(
+                text = block.translatedText,
+                color = Color(block.textColorArgb),
+                fontSize = fittedFontSizeSp.sp,
+                lineHeight = (fittedFontSizeSp * 1.18f).sp,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -1255,6 +1489,7 @@ private fun OcrStatusPill(
     blockCount: Int,
     inferenceTimeMs: Long,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val label = when {
         isScanning -> stringResource(R.string.overlay_ocr_analyzing)
@@ -1283,7 +1518,7 @@ private fun OcrStatusPill(
         shape = CircleShape,
         color = OverlaySurfaceOpaque,
         contentColor = OverlayTextPrimary,
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1308,6 +1543,8 @@ private fun OcrStatusPill(
                 text = label,
                 color = OverlayTextPrimary,
                 style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
