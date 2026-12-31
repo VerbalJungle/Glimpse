@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import org.glimpse.core.assist.AssistantStatusHelper
 import org.glimpse.core.assist.GlimpseShareActivity
+import org.glimpse.core.model.AiAppInfo
 import org.glimpse.core.model.BrowserImageSearchProvider
 import org.glimpse.core.model.BrowserInfo
 import org.glimpse.core.model.ImageUploadProviderConfig
@@ -99,6 +100,8 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
     var importFeedback by remember { mutableStateOf<String?>(null) }
     var translationProviders by remember { mutableStateOf<List<TranslationProviderInfo>>(emptyList()) }
     var installedBrowsers by remember { mutableStateOf<List<BrowserInfo>>(emptyList()) }
+    var installedAiApps by remember { mutableStateOf<List<AiAppInfo>>(emptyList()) }
+    var showAllAiApps by remember { mutableStateOf(false) }
 
     fun refreshSystemState() {
         isDefaultAssistant = AssistantStatusHelper.isDefaultAssistant(context)
@@ -106,6 +109,7 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
         selectedLanguageTag = AppLanguageManager.currentLanguageTag(context)
         translationProviders = app.translationManager.discoverProviders()
         installedBrowsers = app.browserDiscoveryManager.discoverBrowsers()
+        installedAiApps = app.aiAppDiscoveryManager.discoverAiApps()
         scope.launch {
             ocrStatus = app.ocrEngine.status()
         }
@@ -509,7 +513,83 @@ private fun GlimpseDashboardScreen(app: GlimpseApplication) {
                 }
             }
 
-            // 5. Text recognition
+            // 5. AI Assistant (BYOK)
+            SectionCard(title = stringResource(R.string.section_ai_assistant)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.toggle_ai_assistant),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = settings.enableAiAssistant,
+                        onCheckedChange = { checked ->
+                            app.settingsStore.update { it.copy(enableAiAssistant = checked) }
+                        },
+                    )
+                }
+                if (settings.enableAiAssistant) {
+                    val hasOtherAiApps = installedAiApps.any { !it.isKnownAiApp }
+                    val visibleAiApps = if (showAllAiApps) {
+                        installedAiApps
+                    } else {
+                        installedAiApps.filter {
+                            it.isKnownAiApp || it.packageName == settings.selectedAiAppPackage
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(stringResource(R.string.label_ai_app), style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(4.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = settings.selectedAiAppPackage.isEmpty(),
+                            onClick = {
+                                app.settingsStore.update { it.copy(selectedAiAppPackage = "") }
+                            },
+                            label = { Text(stringResource(R.string.option_ask_every_time)) },
+                        )
+                        for (aiApp in visibleAiApps) {
+                            FilterChip(
+                                selected = settings.selectedAiAppPackage == aiApp.packageName,
+                                onClick = {
+                                    app.settingsStore.update { it.copy(selectedAiAppPackage = aiApp.packageName) }
+                                },
+                                label = { Text(aiApp.displayName) },
+                            )
+                        }
+                        if (hasOtherAiApps) {
+                            FilterChip(
+                                selected = showAllAiApps,
+                                onClick = { showAllAiApps = !showAllAiApps },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            if (showAllAiApps) R.string.option_fewer_apps else R.string.option_all_apps,
+                                        ),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = settings.aiPromptPrefix,
+                        onValueChange = { value ->
+                            app.settingsStore.update { it.copy(aiPromptPrefix = value) }
+                        },
+                        label = { Text(stringResource(R.string.label_ai_prompt_prefix)) },
+                        placeholder = { Text(stringResource(R.string.placeholder_ai_prompt_prefix)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // 6. Text recognition
             SectionCard(title = stringResource(R.string.section_ocr)) {
                 val modelSource = remember(ocrStatus, importFeedback) { app.ocrModelStore.resolveSource() }
                 val statusText = when (ocrStatus) {

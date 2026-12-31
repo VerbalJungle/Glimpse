@@ -7,6 +7,8 @@ import org.glimpse.core.assist.GlimpseRuntimeRegistry
 import org.glimpse.feature.barcode.ZxingCppBarcodeScanner
 import org.glimpse.feature.ocr.NcnnPpOcrEngine
 import org.glimpse.feature.ocr.OcrModelStore
+import org.glimpse.feature.search.AiAppDiscoveryManager
+import org.glimpse.feature.search.AiAppLauncher
 import org.glimpse.feature.search.BrowserDiscoveryManager
 import org.glimpse.feature.search.BrowserImageSearchLauncher
 import org.glimpse.feature.search.BrowserTextSearchLauncher
@@ -30,6 +32,9 @@ class GlimpseApplication : Application() {
     lateinit var browserDiscoveryManager: BrowserDiscoveryManager
         private set
 
+    lateinit var aiAppDiscoveryManager: AiAppDiscoveryManager
+        private set
+
     lateinit var imageSearchLauncher: BrowserImageSearchLauncher
         private set
 
@@ -44,9 +49,11 @@ class GlimpseApplication : Application() {
         )
         translationManager = TranslationDiscoveryManager(this)
         browserDiscoveryManager = BrowserDiscoveryManager(this)
+        aiAppDiscoveryManager = AiAppDiscoveryManager(this)
         val browserLauncher = BrowserTextSearchLauncher(this)
         val imageShareLauncher = ImageShareLauncher(this)
         imageShareLauncher.clearSharedCropCache()
+        val aiAppLauncher = AiAppLauncher(this, imageShareLauncher)
         val imageSearch = BrowserImageSearchLauncher(
             context = this,
             imageShareLauncher = imageShareLauncher,
@@ -64,6 +71,7 @@ class GlimpseApplication : Application() {
                 browserLauncher = browserLauncher,
                 imageSearchLauncher = imageSearch,
                 imageShareLauncher = imageShareLauncher,
+                aiAppLauncher = aiAppLauncher,
                 reverseImageUploader = createReverseImageUploader(),
                 settingsProvider = { settingsStore.current },
                 settingsActivityIntent = { ctx -> Intent(ctx, MainActivity::class.java) },

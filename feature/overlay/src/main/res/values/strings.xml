@@ -13,6 +13,9 @@
     <string name="overlay_action_search">Search</string>
     <string name="overlay_action_search_browser">Search in browser</string>
     <string name="overlay_action_share">Share</string>
+    <string name="overlay_action_ai">AI</string>
+    <string name="overlay_ai_chooser_title">Ask AI</string>
+    <string name="overlay_ai_open_failed">Could not open AI app</string>
     <string name="overlay_action_translating_screen">Translating screen…</string>
     <string name="overlay_action_show_original">Show original</string>
     <string name="overlay_action_translate_screen">Translate screen</string>

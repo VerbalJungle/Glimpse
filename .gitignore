@@ -11,3 +11,13 @@ build/
 local.properties
 skills/
 OCR/
+
+# Keys
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+#SHA256
+SHA256

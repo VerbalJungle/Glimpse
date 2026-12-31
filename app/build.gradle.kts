@@ -1,4 +1,31 @@
 import com.android.build.api.variant.FilterConfiguration.FilterType.ABI
+import java.io.File
+import java.util.Properties
+
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) {
+        file.inputStream().use(::load)
+    }
+}
+
+fun signingProp(propKey: String, envKey: String): String? =
+    keystoreProperties.getProperty(propKey)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+
+val releaseStorePath = signingProp("storeFile", "GLIMPSE_KEYSTORE_PATH")
+val releaseStoreFile = releaseStorePath?.let { path ->
+    val candidate = File(path)
+    if (candidate.isAbsolute) candidate else rootProject.file(path)
+}
+val releaseStorePassword = signingProp("storePassword", "GLIMPSE_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingProp("keyAlias", "GLIMPSE_KEY_ALIAS")
+val releaseKeyPassword = signingProp("keyPassword", "GLIMPSE_KEY_PASSWORD") ?: releaseStorePassword
+val hasReleaseSigning = releaseStoreFile != null &&
+    releaseStoreFile.isFile &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
 
 plugins {
     alias(libs.plugins.android.application)
@@ -13,8 +40,8 @@ android {
         applicationId = "dev.verbaljungle.glimpse"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.1"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     splits {
@@ -50,8 +77,25 @@ android {
         includeInBundle = false
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

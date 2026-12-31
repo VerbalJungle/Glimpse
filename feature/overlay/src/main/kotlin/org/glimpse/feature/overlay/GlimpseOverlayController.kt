@@ -36,6 +36,7 @@ import org.glimpse.core.model.TranslationRequest
 import org.glimpse.core.model.TranslationResult
 import org.glimpse.feature.barcode.BarcodeScanner
 import org.glimpse.feature.ocr.OcrEngine
+import org.glimpse.feature.search.AiAppLauncher
 import org.glimpse.feature.search.BitmapCropper
 import org.glimpse.feature.search.BrowserTextSearchLauncher
 import org.glimpse.feature.search.ImageSearchLauncher
@@ -87,6 +88,7 @@ data class GlimpseOverlayState(
     val browserImageSearchEnabled: Boolean = false,
     val browserImageSearchProviderName: String = "",
     val imageUploadAvailable: Boolean = false,
+    val aiAssistantEnabled: Boolean = false,
 ) {
     val activeText: String
         get() = subSelectedText?.takeIf { it.isNotBlank() } ?: selectedText
@@ -100,6 +102,7 @@ class GlimpseOverlayController(
     private val browserLauncher: BrowserTextSearchLauncher,
     private val imageSearchLauncher: ImageSearchLauncher,
     private val imageShareLauncher: ImageShareLauncher,
+    private val aiAppLauncher: AiAppLauncher,
     private val reverseImageUploader: ReverseImageUploader,
     private val settingsProvider: () -> GlimpseSettings,
     private val onDismiss: () -> Unit,
@@ -121,6 +124,7 @@ class GlimpseOverlayController(
             browserImageSearchProviderName = resolveImageSearchProviderName(settingsProvider()),
             imageUploadAvailable = reverseImageUploader.isAvailable &&
                 settingsProvider().enableReverseImageUpload,
+            aiAssistantEnabled = settingsProvider().enableAiAssistant,
             hasInlineTranslator = checkInlineTranslatorAvailable(),
         ),
     )
@@ -166,6 +170,7 @@ class GlimpseOverlayController(
             browserImageSearchEnabled = settings.enableBrowserImageSearch,
             browserImageSearchProviderName = resolveImageSearchProviderName(settings),
             imageUploadAvailable = reverseImageUploader.isAvailable && settings.enableReverseImageUpload,
+            aiAssistantEnabled = settings.enableAiAssistant,
             hasInlineTranslator = checkInlineTranslatorAvailable(),
         )
     }
@@ -214,6 +219,7 @@ class GlimpseOverlayController(
             browserImageSearchEnabled = settings.enableBrowserImageSearch,
             browserImageSearchProviderName = resolveImageSearchProviderName(settings),
             imageUploadAvailable = reverseImageUploader.isAvailable && settings.enableReverseImageUpload,
+            aiAssistantEnabled = settings.enableAiAssistant,
             hasInlineTranslator = checkInlineTranslatorAvailable(),
         )
     }
@@ -230,6 +236,7 @@ class GlimpseOverlayController(
             browserImageSearchEnabled = settings.enableBrowserImageSearch,
             browserImageSearchProviderName = resolveImageSearchProviderName(settings),
             imageUploadAvailable = reverseImageUploader.isAvailable && settings.enableReverseImageUpload,
+            aiAssistantEnabled = settings.enableAiAssistant,
             hasInlineTranslator = checkInlineTranslatorAvailable(),
         )
 
@@ -514,6 +521,45 @@ class GlimpseOverlayController(
             .onFailure { err ->
                 showFeedback(err.message ?: localizedContext.getString(R.string.overlay_share_failed))
             }
+    }
+
+    fun askAiWithSelectedText() {
+        val text = _state.value.activeText.trim()
+        if (text.isEmpty()) return
+        val settings = settingsProvider()
+        if (!settings.enableAiAssistant) return
+        aiAppLauncher.sendText(
+            text = text,
+            promptPrefix = settings.aiPromptPrefix,
+            targetPackage = settings.selectedAiAppPackage,
+            chooserTitle = localizedContext.getString(R.string.overlay_ai_chooser_title),
+        )
+            .onSuccess { onDismiss() }
+            .onFailure { err ->
+                showFeedback(err.message ?: localizedContext.getString(R.string.overlay_ai_open_failed))
+            }
+    }
+
+    fun askAiWithSelectedCrop() {
+        val bitmap = _state.value.bitmap ?: return
+        val settings = settingsProvider()
+        if (!settings.enableAiAssistant) return
+        val rect = _state.value.selection?.boundingBox
+        val extractedText = _state.value.activeText.trim()
+        scope.launch {
+            aiAppLauncher.sendCrop(
+                bitmap = bitmap,
+                rect = rect,
+                extractedText = extractedText,
+                promptPrefix = settings.aiPromptPrefix,
+                targetPackage = settings.selectedAiAppPackage,
+                chooserTitle = localizedContext.getString(R.string.overlay_ai_chooser_title),
+            )
+                .onSuccess { onDismiss() }
+                .onFailure { err ->
+                    showFeedback(err.message ?: localizedContext.getString(R.string.overlay_ai_open_failed))
+                }
+        }
     }
 
     fun translateSelectedText() {

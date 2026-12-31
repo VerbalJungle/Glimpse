@@ -48,6 +48,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
@@ -914,11 +915,17 @@ fun GlimpseOverlayScreen(
                         hasText = state.activeText.isNotBlank(),
                         browserImageSearchEnabled = state.browserImageSearchEnabled,
                         imageUploadAvailable = state.imageUploadAvailable,
+                        aiAssistantEnabled = state.aiAssistantEnabled,
                         onCopy = { controller.copyText(state.activeText) },
                         onSearch = controller::searchSelectedText,
                         onTranslate = controller::translateSelectedText,
                         onImageSearch = controller::searchSelectedImageInBrowser,
                         onUpload = controller::uploadSelectedCrop,
+                        onAskAi = if (isRegionSelected) {
+                            controller::askAiWithSelectedCrop
+                        } else {
+                            controller::askAiWithSelectedText
+                        },
                         onSave = controller::saveSelectedCrop,
                         onShare = if (isRegionSelected) {
                             controller::shareSelectedCrop
@@ -939,11 +946,13 @@ private fun FloatingActionToolbar(
     hasText: Boolean,
     browserImageSearchEnabled: Boolean,
     imageUploadAvailable: Boolean,
+    aiAssistantEnabled: Boolean,
     onCopy: () -> Unit,
     onSearch: () -> Unit,
     onTranslate: () -> Unit,
     onImageSearch: () -> Unit,
     onUpload: () -> Unit,
+    onAskAi: () -> Unit,
     onSave: () -> Unit,
     onShare: () -> Unit,
     onClear: () -> Unit,
@@ -977,6 +986,13 @@ private fun FloatingActionToolbar(
                     label = stringResource(R.string.overlay_action_translate),
                     onClick = onTranslate,
                 )
+                if (aiAssistantEnabled) {
+                    FloatingToolbarAction(
+                        icon = Icons.Default.AutoAwesome,
+                        label = stringResource(R.string.overlay_action_ai),
+                        onClick = onAskAi,
+                    )
+                }
                 FloatingToolbarAction(
                     icon = Icons.Default.Share,
                     label = stringResource(R.string.overlay_action_share),
@@ -1002,6 +1018,13 @@ private fun FloatingActionToolbar(
                         icon = Icons.Default.Upload,
                         label = stringResource(R.string.overlay_action_upload_short),
                         onClick = onUpload,
+                    )
+                }
+                if (aiAssistantEnabled) {
+                    FloatingToolbarAction(
+                        icon = Icons.Default.AutoAwesome,
+                        label = stringResource(R.string.overlay_action_ai),
+                        onClick = onAskAi,
                     )
                 }
                 FloatingToolbarAction(

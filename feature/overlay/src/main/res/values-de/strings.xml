@@ -13,6 +13,9 @@
     <string name="overlay_action_search">Suchen</string>
     <string name="overlay_action_search_browser">Im Browser suchen</string>
     <string name="overlay_action_share">Teilen</string>
+    <string name="overlay_action_ai">KI</string>
+    <string name="overlay_ai_chooser_title">KI fragen</string>
+    <string name="overlay_ai_open_failed">KI-App konnte nicht geöffnet werden</string>
     <string name="overlay_action_translating_screen">Übersetze Bildschirm…</string>
     <string name="overlay_action_show_original">Original anzeigen</string>
     <string name="overlay_action_translate_screen">Bildschirm übersetzen</string>

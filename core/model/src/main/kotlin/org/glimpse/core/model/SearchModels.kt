@@ -6,6 +6,23 @@ data class BrowserInfo(
     val isDefault: Boolean,
 )
 
+data class AiAppInfo(
+    val packageName: String,
+    val displayName: String,
+    val supportsText: Boolean,
+    val supportsImage: Boolean,
+    val isKnownAiApp: Boolean,
+)
+
+object AiPayloadFormatter {
+    fun formatText(promptPrefix: String, text: String): String {
+        val cleanedText = text.trim()
+        if (cleanedText.isEmpty()) return ""
+        val cleanedPrefix = promptPrefix.trim()
+        return if (cleanedPrefix.isEmpty()) cleanedText else "$cleanedPrefix\n\n$cleanedText"
+    }
+}
+
 data class SearchEnginePreset(
     val id: String,
     val name: String,

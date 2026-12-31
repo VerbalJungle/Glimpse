@@ -39,6 +39,16 @@
     <string name="label_target_language">Target language</string>
     <string name="target_language_app_default">App default</string>
 
+    <!-- AI Assistant (BYOK) -->
+    <string name="section_ai_assistant">AI Assistant (BYOK)</string>
+    <string name="toggle_ai_assistant">External AI app</string>
+    <string name="label_ai_app">Target app</string>
+    <string name="option_ask_every_time">Ask every time</string>
+    <string name="option_all_apps">All apps</string>
+    <string name="option_fewer_apps">Fewer apps</string>
+    <string name="label_ai_prompt_prefix">Prompt prefix (optional)</string>
+    <string name="placeholder_ai_prompt_prefix">Explain concisely:</string>
+
     <!-- Text recognition -->
     <string name="section_ocr">Text recognition</string>
     <string name="ocr_status_checking">Checking…</string>

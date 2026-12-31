@@ -6,6 +6,7 @@ import org.glimpse.core.model.GlimpseSettings
 import org.glimpse.feature.barcode.BarcodeScanner
 import org.glimpse.feature.ocr.OcrEngine
 import org.glimpse.feature.overlay.GlimpseOverlayController
+import org.glimpse.feature.search.AiAppLauncher
 import org.glimpse.feature.search.BrowserTextSearchLauncher
 import org.glimpse.feature.search.ImageSearchLauncher
 import org.glimpse.feature.search.ImageShareLauncher
@@ -19,6 +20,7 @@ data class GlimpseRuntimeDependencies(
     val browserLauncher: BrowserTextSearchLauncher,
     val imageSearchLauncher: ImageSearchLauncher,
     val imageShareLauncher: ImageShareLauncher,
+    val aiAppLauncher: AiAppLauncher,
     val reverseImageUploader: ReverseImageUploader,
     val settingsProvider: () -> GlimpseSettings,
     val settingsActivityIntent: (Context) -> Intent,
@@ -50,6 +52,7 @@ object GlimpseRuntimeRegistry {
             browserLauncher = deps.browserLauncher,
             imageSearchLauncher = deps.imageSearchLauncher,
             imageShareLauncher = deps.imageShareLauncher,
+            aiAppLauncher = deps.aiAppLauncher,
             reverseImageUploader = deps.reverseImageUploader,
             settingsProvider = deps.settingsProvider,
             onDismiss = onDismiss,

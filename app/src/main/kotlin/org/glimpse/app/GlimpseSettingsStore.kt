@@ -27,6 +27,9 @@ class GlimpseSettingsStore(context: Context) {
         selectedBrowserPackage = prefs.getString(KEY_SELECTED_BROWSER_PACKAGE, "") ?: "",
         preferredTranslationProviderId = prefs.getString(KEY_TRANSLATION_PROVIDER_ID, "") ?: "",
         targetLanguageCode = prefs.getString(KEY_TARGET_LANG, "de") ?: "de",
+        enableAiAssistant = prefs.getBoolean(KEY_ENABLE_AI_ASSISTANT, false),
+        selectedAiAppPackage = prefs.getString(KEY_SELECTED_AI_APP_PACKAGE, "") ?: "",
+        aiPromptPrefix = prefs.getString(KEY_AI_PROMPT_PREFIX, "") ?: "",
         blockOnLockscreen = prefs.getBoolean(KEY_BLOCK_LOCKSCREEN, true),
         enableBrowserImageSearch = prefs.getBoolean(KEY_ENABLE_BROWSER_IMAGE_SEARCH, false),
         selectedImageSearchProviderId = prefs.getString(KEY_IMAGE_SEARCH_PROVIDER_ID, "tineye") ?: "tineye",
@@ -47,6 +50,9 @@ class GlimpseSettingsStore(context: Context) {
             .putString(KEY_SELECTED_BROWSER_PACKAGE, s.selectedBrowserPackage)
             .putString(KEY_TRANSLATION_PROVIDER_ID, s.preferredTranslationProviderId)
             .putString(KEY_TARGET_LANG, s.targetLanguageCode)
+            .putBoolean(KEY_ENABLE_AI_ASSISTANT, s.enableAiAssistant)
+            .putString(KEY_SELECTED_AI_APP_PACKAGE, s.selectedAiAppPackage)
+            .putString(KEY_AI_PROMPT_PREFIX, s.aiPromptPrefix)
             .putBoolean(KEY_BLOCK_LOCKSCREEN, s.blockOnLockscreen)
             .putBoolean(KEY_ENABLE_BROWSER_IMAGE_SEARCH, s.enableBrowserImageSearch)
             .putString(KEY_IMAGE_SEARCH_PROVIDER_ID, s.selectedImageSearchProviderId)
@@ -68,6 +74,9 @@ class GlimpseSettingsStore(context: Context) {
         private const val KEY_SELECTED_BROWSER_PACKAGE = "selected_browser_package"
         private const val KEY_TRANSLATION_PROVIDER_ID = "translation_provider_id"
         private const val KEY_TARGET_LANG = "target_lang"
+        private const val KEY_ENABLE_AI_ASSISTANT = "enable_ai_assistant"
+        private const val KEY_SELECTED_AI_APP_PACKAGE = "selected_ai_app_package"
+        private const val KEY_AI_PROMPT_PREFIX = "ai_prompt_prefix"
         private const val KEY_BLOCK_LOCKSCREEN = "block_lockscreen"
         private const val KEY_ENABLE_BROWSER_IMAGE_SEARCH = "enable_browser_image_search"
         private const val KEY_IMAGE_SEARCH_PROVIDER_ID = "selected_image_search_provider_id"
